@@ -29,3 +29,7 @@
 | D-025 | 2026-11-30 | Cloudflare account connected via a scoped API token held by the session proxy (never in the repo or env vars); remote D1 `hybrid` created (region ENAM) with migration 0001 applied. No Worker deployed yet (per D-020) | Done |
 | D-026 | 2026-11-30 | Passkey login: one-time setup links (code in the URL fragment, hashed at rest, 24 h, single use); 30-day HttpOnly/Secure/SameSite=Strict sessions; `X-Hybrid` header required for cookie writes; owner bearer token kept only for the import CLI | Built + tested |
 | D-027 | 2026-11-30 | Today screen shows weekly averages only with ≥ 3 fully logged days; day-to-day weight change only when the previous weigh-in is ≤ 3 days earlier | Accepted |
+| D-028 | 2026-11-30 | Review queue gains a "dismissed" status: owner closed all 54 imported items as reviewed with no data changes | Done |
+| D-029 | 2026-11-30 | WHOOP API v2 (verified against developer.whoop.com): owner's own WHOOP app; Client ID/Secret entered in Settings; secret and tokens AES-GCM encrypted (TOKEN_ENCRYPTION_KEY Worker secret, AAD per field); rotation-safe refresh with a DB lock; sync in budgeted, resumable pages (≤ 10 per request); backfill from 2025-01-01 | Built + tested (14 tests) |
+| D-030 | 2026-11-30 | OAuth callback returns a meta-refresh page (not a 302) so the SameSite=Strict session cookie is sent when returning to the app | Accepted |
+| D-031 | 2026-11-30 | Cron triggers registered as single fixed UTC times (04:00, 11:30); comma lists were rejected by the API | Done |

@@ -3,8 +3,9 @@ import { api, type Env as ApiEnv } from "./api";
 import { auth, authAdmin, principalFrom, type AuthEnv } from "./auth";
 import { ingestBatch } from "./ingest";
 import { Batch } from "./schema";
+import { sync as whoopSync, whoopApi, whoopCallback, type WhoopEnv } from "./whoop";
 
-export type Env = ApiEnv & AuthEnv;
+export type Env = ApiEnv & AuthEnv & WhoopEnv;
 
 const SECURITY_HEADERS: Record<string, string> = {
   "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -18,6 +19,7 @@ const app = new Hono<{ Bindings: Env }>();
 app.use("*", async (c, next) => { await next(); for (const [k, v] of Object.entries(SECURITY_HEADERS)) c.res.headers.set(k, v); });
 app.get("/health", c => c.json({ ok: true }));
 app.route("/auth", auth);
+app.get("/oauth/whoop/callback", whoopCallback);
 
 // Data routes: an owner session (passkey) or the owner token (local import CLI). Never anonymous.
 app.use("/api/*", async (c, next) => {
@@ -46,6 +48,7 @@ app.post("/ingest/batch", async c => {
 });
 
 app.route("/api/auth", authAdmin);
+app.route("/api/whoop", whoopApi);
 app.route("/api", api);
 
 // Everything else: the dashboard's static files (they contain no personal data; all data comes from /api after login).
@@ -55,7 +58,12 @@ app.onError((err, c) => { console.error("unhandled", err.name, err.message.slice
 
 export default {
   fetch: app.fetch,
-  // Scheduled jobs land in Phase 6; the handler exists so cron triggers in wrangler.toml are valid.
-  async scheduled(_e: ScheduledController, _env: Env, _ctx: ExecutionContext) {},
+  // Nightly (04:00 UTC ≈ 23:00 ET) and morning (11:30 UTC ≈ 07:00 ET) runs: recent WHOOP data, then continue any backfill.
+  async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil((async () => {
+      const r = await whoopSync(env, "recent", 8);
+      if (!r.error) await whoopSync(env, "backfill", 8);
+    })());
+  },
 };
 export { app };

@@ -3,7 +3,9 @@ main = "src/index.ts"
 workers_dev = true
 compatibility_date = "2026-11-01"
 
-# Cron triggers return in Phase 6 (scheduled jobs). See docs/ARCHITECTURE.md §5.
+# UTC. 04:00 ≈ 23:00 ET (EST) / 00:00 (EDT); 11:30 ≈ 06:30 / 07:30 ET. Single fixed times (comma lists were rejected).
+[triggers]
+crons = ["0 4 * * *", "30 11 * * *"]
 
 [[d1_databases]]
 binding = "DB"
@@ -28,4 +30,4 @@ RP_NAME = "HYBRID"
 RP_ID = "hybrid.kennykdao.workers.dev"
 ORIGIN = "https://hybrid.kennykdao.workers.dev"
 # local dev overrides RP_ID / ORIGIN in .dev.vars
-# Secrets (wrangler secret put): OWNER_TOKEN; later TOKEN_ENCRYPTION_KEY, WHOOP_CLIENT_ID, WHOOP_CLIENT_SECRET
+# Secrets (wrangler secret put): OWNER_TOKEN, TOKEN_ENCRYPTION_KEY (32 random bytes, base64). WHOOP app credentials are entered in Settings and stored encrypted.

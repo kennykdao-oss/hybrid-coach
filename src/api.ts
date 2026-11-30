@@ -308,6 +308,36 @@ api.get("/home", async c => {
       steps: metric(d, "steps"), sleep_hours: metric(d, "sleep_hours") };
   });
 
+  // ---- WHOOP: recovery is attached to its cycle's local date; main sleep to the day you woke ----
+  const wFrom = A.addDays(t, -97);
+  const [rec, slp, cyc, wo] = await Promise.all([
+    db.prepare(`SELECT c.local_date d, r.recovery_score v, r.hrv_ms hrv, r.rhr rhr FROM whoop_recovery r JOIN whoop_cycle c ON c.id = r.cycle_id
+      WHERE r.score_state = 'SCORED' AND c.local_date BETWEEN ? AND ? ORDER BY c.local_date`).bind(wFrom, t).all<any>(),
+    db.prepare("SELECT local_date d, asleep_ms, need_ms, performance_pct FROM whoop_sleep WHERE nap = 0 AND score_state = 'SCORED' AND local_date BETWEEN ? AND ?").bind(wFrom, t).all<any>(),
+    db.prepare("SELECT local_date d, strain, step_count FROM whoop_cycle WHERE score_state = 'SCORED' AND local_date BETWEEN ? AND ?").bind(A.addDays(t, -13), t).all<any>(),
+    db.prepare("SELECT local_date d, sport_name, strain FROM whoop_workout WHERE local_date BETWEEN ? AND ? ORDER BY start_at").bind(A.addDays(t, -6), t).all<any>(),
+  ]);
+  const last7 = A.addDays(t, -6), base0 = A.addDays(t, -97), base1 = A.addDays(t, -7);
+  const avg = (rows: any[], k: string, a: string, b: string) => A.mean(rows.filter(r => r.d >= a && r.d <= b && r[k] != null).map(r => r[k]));
+  const sleepH = (r: any) => (r.asleep_ms == null ? null : r.asleep_ms / 3_600_000);
+  const slpH = slp.results.map(r => ({ d: r.d, h: sleepH(r), need: r.need_ms == null ? null : r.need_ms / 3_600_000 }));
+  const latestRec = rec.results.length ? rec.results[rec.results.length - 1] : null;
+  const recovery = rec.results.length || slp.results.length ? {
+    latest: latestRec ? { date: latestRec.d, score: latestRec.v, hrv_ms: latestRec.hrv, rhr: latestRec.rhr } : null,
+    avg7: { score: avg(rec.results, "v", last7, t), hrv_ms: avg(rec.results, "hrv", last7, t), rhr: avg(rec.results, "rhr", last7, t), sleep_h: avg(slpH, "h", last7, t), need_h: avg(slpH, "need", last7, t) },
+    baseline90: { score: avg(rec.results, "v", base0, base1), hrv_ms: avg(rec.results, "hrv", base0, base1), rhr: avg(rec.results, "rhr", base0, base1), sleep_h: avg(slpH, "h", base0, base1),
+      days: rec.results.filter(r => r.d >= base0 && r.d <= base1).length },
+    spark: A.dateRange(A.addDays(t, -13), t).map(d => rec.results.find(r => r.d === d)?.v ?? null),
+  } : null;
+  for (const row of logbook as any[]) {
+    const r = rec.results.find(x => x.d === row.date), sl = slpH.find(x => x.d === row.date), cy = cyc.results.find(x => x.d === row.date);
+    row.recovery = r?.v ?? null;
+    if (sl?.h != null) row.sleep_hours = Math.round(sl.h * 10) / 10;
+    row.strain = cy?.strain ?? null;
+    if (cy?.step_count != null && row.steps == null) row.steps = cy.step_count;
+    row.workouts = wo.results.filter(w => w.d === row.date).map(w => ({ sport: w.sport_name, strain: w.strain }));
+  }
+
   let forecast: unknown = null;
   if (gKg != null) {
     const f = A.forecastGoal({ weights: w, today: t, goalKg: gKg, phase: phase?.kind ?? "unknown" });
@@ -320,6 +350,6 @@ api.get("/home", async c => {
     today: t, phase, goal_lb: lb(gKg), reference: prof ? { weight_lb: lb(prof.reference_weight_kg), date: prof.reference_weight_date } : null,
     weight: { latest_lb: lb(last?.kg), latest_date: last?.date ?? null, trend_lb: lb(trend), to_goal_lb: trend != null && gKg != null ? A.round(kgToLb(trend - gKg)) : null,
       spark: roll.map(r => lb(r.avg)) },
-    this_week: thisWeek, last_week: lastWeek, logbook, forecast, open_issues: openIssues ?? 0,
+    this_week: thisWeek, last_week: lastWeek, logbook, forecast, recovery, open_issues: openIssues ?? 0,
   });
 });

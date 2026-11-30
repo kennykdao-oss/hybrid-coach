@@ -95,9 +95,11 @@ function lineChart(el, o) {
 function logRow(d, isToday) {
   const sc = 2900, k = d.kcal, tk = d.target_kcal, open = d.completeness && !["complete", "estimated", "corrected"].includes(d.completeness);
   const cap = k == null ? "No food logged" : `${f0(k)}${tk ? ` of ${f0(tk)}` : ""} kcal${d.completeness === "provisional" ? " so far" : d.completeness === "partial" || d.completeness === "needs_review" ? " · partial log" : ""}`;
-  const extra = [d.protein_g != null ? `${f0(d.protein_g)} g protein` : null, d.sleep_hours != null ? `slept ${f1(d.sleep_hours)} h` : null, d.steps != null ? `${f0(d.steps)} steps` : null].filter(Boolean).join(" · ");
+  const wk = (d.workouts || []).map(w => `${w.sport || "workout"}${w.strain != null ? " " + f1(w.strain) : ""}`).join(", ");
+  const extra = [d.protein_g != null ? `${f0(d.protein_g)} g protein` : null, d.sleep_hours != null ? `slept ${f1(d.sleep_hours)} h` : null,
+    d.strain != null ? `strain ${f1(d.strain)}` : null, wk || null, d.steps != null ? `${f0(d.steps)} steps` : null].filter(Boolean).join(" · ");
   return `<div class="log"><div><div class="dn">${dObj(d.date).getUTCDate()}</div><div class="lwd ${isToday ? "now" : ""}">${WD[dObj(d.date).getUTCDay()].toUpperCase()}</div></div>
-    <div><div class="top"><span><b style="font-weight:500">${d.weight_lb != null ? f1(d.weight_lb) : "—"}</b> ${d.weight_delta_lb != null ? `<span class="${d.weight_delta_lb <= 0 ? "down" : "up"}">${d.weight_delta_lb > 0 ? "+" : ""}${f1(d.weight_delta_lb)}</span>` : ""}</span><span class="tag">${esc(d.day_type)}</span></div>
+    <div><div class="top"><span><b style="font-weight:500">${d.weight_lb != null ? f1(d.weight_lb) : "—"}</b> ${d.weight_delta_lb != null ? `<span class="${d.weight_delta_lb <= 0 ? "down" : "up"}">${d.weight_delta_lb > 0 ? "+" : ""}${f1(d.weight_delta_lb)}</span>` : ""}</span>${d.recovery != null ? `<span class="${d.recovery < 34 ? "up" : "muted"}">REC ${f0(d.recovery)}%</span>` : ""}<span class="tag">${esc(d.day_type)}</span></div>
     <div class="lbar">${k != null ? `<span class="${open ? "dash" : ""}" style="width:${Math.min(100, (k / sc) * 100)}%"></span>` : ""}${tk ? `<i style="left:${(tk / sc) * 100}%"></i>` : ""}</div>
     <div class="cap">${esc(cap)}${extra ? " · " + esc(extra) : ""}</div></div></div>`;
 }
@@ -162,6 +164,11 @@ function buildNote(h) {
   s.push(`Last week you fully logged food on ${hl(c.counted + " of 7", !enough)} days${enough ? `, averaging ${hl(f0(tw.kcal_avg) + " kcal")} and ${hl(f0(tw.protein_avg) + " g")} protein` : c.counted ? ", too few to average yet" : ""}.`);
   if (enough && c.weekendCounted === 0) s.push(`Neither weekend day was fully logged, so ${hl("averages likely run low", 1)}.`);
   if (enough && tw.fiber_avg != null && tw.fiber_avg < 20) s.push(`Fiber averaged ${hl(f0(tw.fiber_avg) + " g", 1)}.`);
+  const R = h.recovery;
+  if (R && R.avg7.score != null) {
+    const base = R.baseline90.days >= 14 ? R.baseline90.score : null, low = base != null && R.avg7.score < base - 10;
+    s.push(`Recovery averaged ${hl(f0(R.avg7.score) + "%", low)} over the last 7 days${base != null ? ` against your usual ${f0(base)}%` : ""}${R.avg7.sleep_h != null ? `, on ${hl(f1(R.avg7.sleep_h) + " h", R.avg7.sleep_h < 7)} of sleep a night` : ""}.`);
+  }
   if (!h.phase) s.push(`Calibration starts once you've logged every day for a week, weekends included.`);
   return s.join(" ");
 }
@@ -181,6 +188,8 @@ async function today(m) {
     </section>
     <section class="c12"><div class="tiles">
       <div class="tile"><span class="lab">Weight · latest</span><span class="v">${f1(W.latest_lb)}</span><span class="s">${W.latest_date ? esc(fmtShort(W.latest_date)) : "no weigh-ins"}${W.trend_lb != null ? ` · trend ${f1(W.trend_lb)}` : ""}</span>${spark(W.spark, "var(--accent)")}</div>
+      <div class="tile"><span class="lab">Recovery</span><span class="v ${h.recovery?.latest?.score != null && h.recovery.latest.score < 34 ? "up" : ""}">${h.recovery?.latest ? f0(h.recovery.latest.score) + "%" : "—"}</span><span class="s">${h.recovery?.latest ? `${esc(fmtShort(h.recovery.latest.date))} · HRV ${f0(h.recovery.latest.hrv_ms)} · RHR ${f0(h.recovery.latest.rhr)}` : "connect WHOOP in Settings"}</span>${h.recovery ? spark(h.recovery.spark, "var(--warn)") : ""}</div>
+      <div class="tile"><span class="lab">Sleep · 7 days</span><span class="v">${h.recovery?.avg7.sleep_h != null ? f1(h.recovery.avg7.sleep_h) + " h" : "—"}</span><span class="s">${h.recovery?.avg7.need_h != null ? `need ~${f1(h.recovery.avg7.need_h)} h` : "from WHOOP"}</span></div>
       <div class="tile"><span class="lab">Calories · last week</span><span class="v">${enough ? f0(tw.kcal_avg) : "—"}</span><span class="s">${enough && tw.adherence_kcal != null ? `adherence ${f0(tw.adherence_kcal)} · ` : ""}${tw.coverage.counted}/7 full days${enough ? "" : " · " + need}</span></div>
       <div class="tile"><span class="lab">Protein · last week</span><span class="v">${enough && tw.protein_avg != null ? f0(tw.protein_avg) + " g" : "—"}</span><span class="s">${tw.protein_days_scored ? `target hit ${tw.protein_days_hit} of ${tw.protein_days_scored} days` : "no target set"}</span></div>
       <div class="tile"><span class="lab">Fiber · last week</span><span class="v">${enough && tw.fiber_avg != null ? f0(tw.fiber_avg) + " g" : "—"}</span><span class="s">${enough ? "aim for 30+ g" : need}</span></div>
@@ -256,9 +265,11 @@ async function settings(m) {
       ${passkeys.map(p => `<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${esc(p.label || "Passkey")}</b><div class="small muted">added ${esc(fmtShort(p.created_at.slice(0, 10)))}${p.last_used_at ? ` · last used ${esc(fmtShort(p.last_used_at.slice(0, 10)))}` : ""}${p.backed_up ? " · synced via iCloud Keychain" : ""}</div></div>
         ${passkeys.length > 1 ? `<button class="btn sm ghost danger" data-del="${esc(p.id)}">Remove</button>` : ""}</div>`).join("")}
       <div id="newdev"></div></section>
+    <section class="sec c12" id="whoop"><div class="sh"><h2>WHOOP</h2><span id="wh-pill"></span></div><div id="wh-body"><p class="muted small">Loading…</p></div></section>
     <section class="sec c6"><div class="sh"><h2>Your data</h2></div><p class="small muted" style="margin-top:0">Download everything HYBRID stores about you as one JSON file.</p><button class="btn" id="export">Export everything</button></section>
     <section class="sec c6"><div class="sh"><h2>Session</h2></div><div class="row"><button class="btn" id="logout">Sign out</button><button class="btn ghost danger" id="logout-all">Sign out on all devices</button></div></section>
   </div>`;
+  whoopCard();
   $("#goal-save").addEventListener("click", async () => { try { await call("/api/goal", { method: "PUT", body: { goal_weight_lb: +$("#goal").value } }); toast("Goal saved"); } catch (e) { toast(e.message); } });
   $("#add-dev").addEventListener("click", async () => {
     try { const r = await call("/api/auth/setup-code", { method: "POST", body: { label: "Added from Settings" } });
@@ -273,6 +284,51 @@ async function settings(m) {
     } catch (e) { toast(e.message); } });
   $("#logout").addEventListener("click", async () => { await call("/auth/logout", { method: "POST" }); boot(); });
   $("#logout-all").addEventListener("click", async () => { await call("/api/auth/sign-out-everywhere", { method: "POST" }); boot(); });
+}
+
+// ---------------- WHOOP card ----------------
+async function whoopCard() {
+  const box = $("#wh-body"), pill = $("#wh-pill"); if (!box) return;
+  let st; try { st = await call("/api/whoop/status"); } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  const P = { connected: ["good", "Connected"], configured: ["warn", "Not connected yet"], action_needed: ["bad", "Needs attention"], not_configured: ["", "Not set up"] }[st.status] || ["", st.status];
+  pill.innerHTML = `<span class="pill ${P[0]}"><span class="dot"></span>${esc(P[1])}</span>`;
+  const copyRow = (id, val) => `<div class="row" style="flex-wrap:nowrap"><input class="inp mono small" id="${id}" readonly value="${esc(val)}"><button class="btn sm" data-copy="${id}">Copy</button></div>`;
+  const setupSteps = `<ol class="small" style="margin:0 0 14px;padding-left:20px;display:grid;gap:8px;max-width:70ch">
+      <li>Open <a href="https://developer-dashboard.whoop.com/apps/create" target="_blank" rel="noopener">WHOOP Developer Dashboard → Create app</a> and sign in with your WHOOP account. Create a team if it asks (any name).</li>
+      <li>App name: <b>HYBRID</b>. Tick every <b>read</b> scope (recovery, cycles, sleep, workout, profile, body measurement).</li>
+      <li>Redirect URI: paste exactly this:${copyRow("wh-redirect", st.redirect_uri)}</li>
+      <li>If it asks for a privacy policy or website URL, use <span class="mono">${esc(st.redirect_uri.split("/oauth")[0])}</span>.</li>
+      <li>Save, then copy the app's <b>Client ID</b> and <b>Client Secret</b> into the boxes below. They're encrypted before they're stored.</li></ol>`;
+  const credForm = `<div class="row" style="align-items:flex-end;max-width:760px"><div class="field" style="flex:1;min-width:200px"><label for="wh-id">Client ID</label><input class="inp mono small" id="wh-id" autocomplete="off" value="${esc(st.client_id || "")}"></div>
+      <div class="field" style="flex:1;min-width:200px"><label for="wh-secret">Client Secret</label><input class="inp mono small" id="wh-secret" type="password" autocomplete="off" placeholder="${st.has_secret ? "saved (paste to replace)" : ""}"></div>
+      <button class="btn" id="wh-save">Save</button></div>`;
+  const counts = `${f0(st.counts.recoveries)} recoveries · ${f0(st.counts.sleeps)} sleeps · ${f0(st.counts.workouts)} workouts · ${f0(st.counts.cycles)} days`;
+  if (st.status === "not_configured") box.innerHTML = setupSteps + credForm;
+  else if (st.status === "configured") box.innerHTML = `${st.detail ? `<p class="small muted">${esc(st.detail)}</p>` : ""}${st.last_error ? `<p class="err">${esc(st.last_error)}</p>` : ""}
+      <p class="small" style="margin-top:0">App saved. Now sign in to WHOOP and allow HYBRID to read your data.</p><div class="row"><button class="btn primary" id="wh-connect">Connect WHOOP</button></div>
+      <details style="margin-top:12px"><summary class="small muted">Change app credentials</summary><div style="margin-top:10px">${setupSteps}${credForm}</div></details>`;
+  else if (st.status === "action_needed") box.innerHTML = `<p class="err">${esc(st.detail || "WHOOP needs to be reconnected.")}</p><div class="row"><button class="btn primary" id="wh-connect">Reconnect WHOOP</button></div>`;
+  else box.innerHTML = `<p class="small" style="margin-top:0">${counts}. Last sync ${st.last_sync_at ? esc(new Date(st.last_sync_at).toLocaleString()) : "never"}. HYBRID syncs automatically at night and in the morning.</p>
+      ${st.last_error ? `<p class="err small">Last error: ${esc(st.last_error)}</p>` : ""}
+      <p class="small muted" id="wh-bf">${st.backfill.done ? `History imported from ${esc(st.backfill.from.slice(0, 10))}.` : `History since ${esc(st.backfill.from.slice(0, 10))} ${st.backfill.in_progress ? "is partly imported." : "hasn't been imported yet."}`}</p>
+      <div class="row"><button class="btn" id="wh-sync">Sync now</button>${st.backfill.done ? "" : `<button class="btn primary" id="wh-backfill">Import WHOOP history</button>`}<button class="btn ghost danger" id="wh-disc">Disconnect</button></div>`;
+  box.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click", async () => { const i = $("#" + b.dataset.copy); try { await navigator.clipboard.writeText(i.value); toast("Copied"); } catch { i.select(); } }));
+  $("#wh-save")?.addEventListener("click", async () => {
+    try { await call("/api/whoop/app", { method: "PUT", body: { client_id: $("#wh-id").value.trim(), client_secret: $("#wh-secret").value.trim() } }); toast("WHOOP app saved"); whoopCard(); }
+    catch (e) { toast(e.message); } });
+  $("#wh-connect")?.addEventListener("click", async () => { try { const { url } = await call("/api/whoop/connect", { method: "POST" }); location.href = url; } catch (e) { toast(e.message); } });
+  $("#wh-sync")?.addEventListener("click", async e => { e.target.disabled = true; try { const r = await call("/api/whoop/sync", { method: "POST", body: { mode: "recent" } }); toast(r.error ? r.error : `Synced ${r.records} records`); } catch (x) { toast(x.message); } whoopCard(); });
+  $("#wh-backfill")?.addEventListener("click", async e => {
+    e.target.disabled = true; let total = 0;
+    for (let i = 0; i < 60; i++) {
+      let r; try { r = await call("/api/whoop/sync", { method: "POST", body: { mode: "backfill" } }); } catch (x) { toast(x.message); break; }
+      total += r.records; const el = $("#wh-bf"); if (el) el.textContent = `Importing WHOOP history… ${total} records so far.`;
+      if (r.error) { toast(r.error.includes("rate limit") ? "WHOOP asked us to slow down; the rest imports automatically tonight." : r.error); break; }
+      if (r.done) { toast(`WHOOP history imported (${total} records)`); break; }
+    }
+    whoopCard();
+  });
+  $("#wh-disc")?.addEventListener("click", async () => { try { await call("/api/whoop/disconnect", { method: "POST" }); toast("WHOOP disconnected. History kept."); whoopCard(); } catch (e) { toast(e.message); } });
 }
 
 // ---------------- weight sheet ----------------

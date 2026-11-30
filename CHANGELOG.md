@@ -1,4 +1,10 @@
 # Changelog
+## 0.3.0: 2026-11-30 · WHOOP
+- WHOOP v2 integration: guided app setup in Settings, OAuth connect, encrypted credentials and tokens, automatic refresh, nightly + morning sync, one-click history import.
+- Today: recovery and sleep tiles (vs your 90-day baseline), recovery line in the coach's note; Logbook shows recovery, sleep, strain and workouts.
+- Review queue: "Mark all as reviewed".
+- Scheduled jobs live (≈ 23:00 and 06:30 ET). Tests: 57 server tests.
+
 ## 0.2.0: 2026-11-30 · Login + dashboard v1
 - Passkey (Face ID / Touch ID) login with one-time setup links; sessions; CSRF header; security headers.
 - Dashboard v1 in the Logbook design: Today, History (90 days / 1 year / everything), Review queue, Settings (devices, goal, export, sign out), quick weight log. Installable to the iPhone home screen.
