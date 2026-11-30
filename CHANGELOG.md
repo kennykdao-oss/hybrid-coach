@@ -1,4 +1,7 @@
 # Changelog
+## 0.1.2: 2026-11-30 · Infrastructure
+- Remote D1 database created in the owner's Cloudflare account; schema applied. Nothing deployed yet.
+
 ## 0.1.1: 2026-11-30 · Design direction
 - Prototype restyled to the chosen Logbook look with a Coach's Note home screen (D-024). Light by default with a dark mode; the PRD's dark-first preference is now a theme option.
 
