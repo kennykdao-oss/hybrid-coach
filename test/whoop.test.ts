@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/index";
 import { decrypt, encrypt } from "../src/crypto";
-import { localDateFromOffset, sync, WHOOP } from "../src/whoop";
+import { cycleDay, localDateFromOffset, sync, WHOOP } from "../src/whoop";
 import { D1Shim } from "./d1shim";
 
 const TOKEN = "t".repeat(40), KEY = Buffer.from(new Uint8Array(32).map((_, i) => i * 7 + 3)).toString("base64");
@@ -74,6 +74,8 @@ describe("dates", () => {
   it("uses each record's own timezone offset (travel-safe)", () => {
     expect(localDateFromOffset("2027-02-10T03:30:00.000Z", "-05:00")).toBe("2027-02-09");
     expect(localDateFromOffset("2027-02-10T03:30:00.000Z", "+09:00")).toBe("2027-02-10");
+    expect(cycleDay("2026-11-29T04:00:00.000Z", "-05:00")).toBe("2026-11-29");   // fell asleep 23:00 Nov 28 → awake day Nov 29
+    expect(cycleDay("2026-11-29T06:30:00.000Z", "-05:00")).toBe("2026-11-29");   // fell asleep 01:30 Nov 29 → same awake day
   });
 });
 
@@ -135,7 +137,7 @@ describe("sync", () => {
     const c = env.DB.db.prepare("SELECT COUNT(*) n FROM whoop_cycle").get().n;
     expect(c).toBe(3);
     const unscored = env.DB.db.prepare("SELECT * FROM whoop_cycle WHERE id = 3").get();
-    expect(unscored).toMatchObject({ score_state: "PENDING_SCORE", strain: null, local_date: "2026-11-29" });   // 03:00Z = 22:00 ET the day before
+    expect(unscored).toMatchObject({ score_state: "PENDING_SCORE", strain: null, local_date: "2026-11-30" });   // onset 22:00 ET Nov 29 → the awake day is Nov 30
     const s = env.DB.db.prepare("SELECT * FROM whoop_sleep WHERE id='s1'").get();
     expect(s.asleep_ms).toBe(25_200_000); expect(s.need_ms).toBe(27_900_000);
     expect(env.DB.db.prepare("SELECT status FROM sync_run ORDER BY started_at DESC").get().status).toBe("ok");

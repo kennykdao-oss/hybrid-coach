@@ -263,6 +263,7 @@ api.get("/export", async c => {
 });
 
 // ---------------- home (Today screen) ----------------
+const NON_TRAINING = new Set(["walking", "sauna", "massage-therapy", "percussive-massage", "meditation", "stretching", "ice-bath", "breathwork"]);
 // Everything the Today screen shows, computed here so the browser and the AI never do arithmetic.
 api.get("/home", async c => {
   const db = c.env.DB, t = today(c.env);
@@ -311,8 +312,10 @@ api.get("/home", async c => {
   // ---- WHOOP: recovery is attached to its cycle's local date; main sleep to the day you woke ----
   const wFrom = A.addDays(t, -97);
   const [rec, slp, cyc, wo] = await Promise.all([
-    db.prepare(`SELECT c.local_date d, r.recovery_score v, r.hrv_ms hrv, r.rhr rhr FROM whoop_recovery r JOIN whoop_cycle c ON c.id = r.cycle_id
-      WHERE r.score_state = 'SCORED' AND c.local_date BETWEEN ? AND ? ORDER BY c.local_date`).bind(wFrom, t).all<any>(),
+    // Recovery is scored when you wake: date it by its sleep's wake-up date (fall back to the cycle's day).
+    db.prepare(`SELECT COALESCE(s.local_date, c.local_date) d, r.recovery_score v, r.hrv_ms hrv, r.rhr rhr FROM whoop_recovery r
+      LEFT JOIN whoop_sleep s ON s.id = r.sleep_id LEFT JOIN whoop_cycle c ON c.id = r.cycle_id
+      WHERE r.score_state = 'SCORED' AND COALESCE(s.local_date, c.local_date) BETWEEN ? AND ? ORDER BY d`).bind(wFrom, t).all<any>(),
     db.prepare("SELECT local_date d, asleep_ms, need_ms, performance_pct FROM whoop_sleep WHERE nap = 0 AND score_state = 'SCORED' AND local_date BETWEEN ? AND ?").bind(wFrom, t).all<any>(),
     db.prepare("SELECT local_date d, strain, step_count FROM whoop_cycle WHERE score_state = 'SCORED' AND local_date BETWEEN ? AND ?").bind(A.addDays(t, -13), t).all<any>(),
     db.prepare("SELECT local_date d, sport_name, strain FROM whoop_workout WHERE local_date BETWEEN ? AND ? ORDER BY start_at").bind(A.addDays(t, -6), t).all<any>(),
@@ -335,7 +338,10 @@ api.get("/home", async c => {
     if (sl?.h != null) row.sleep_hours = Math.round(sl.h * 10) / 10;
     row.strain = cy?.strain ?? null;
     if (cy?.step_count != null && row.steps == null) row.steps = cy.step_count;
-    row.workouts = wo.results.filter(w => w.d === row.date).map(w => ({ sport: w.sport_name, strain: w.strain }));
+    // Auto-detected walks and recovery modalities aren't training sessions: count walks, list the rest.
+    const day = wo.results.filter(w => w.d === row.date);
+    row.workouts = day.filter(w => !NON_TRAINING.has(w.sport_name)).map(w => ({ sport: w.sport_name, strain: w.strain }));
+    row.walks = day.filter(w => w.sport_name === "walking").length;
   }
 
   let forecast: unknown = null;

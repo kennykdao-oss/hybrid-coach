@@ -97,7 +97,7 @@ function logRow(d, isToday) {
   const cap = k == null ? "No food logged" : `${f0(k)}${tk ? ` of ${f0(tk)}` : ""} kcal${d.completeness === "provisional" ? " so far" : d.completeness === "partial" || d.completeness === "needs_review" ? " · partial log" : ""}`;
   const wk = (d.workouts || []).map(w => `${w.sport || "workout"}${w.strain != null ? " " + f1(w.strain) : ""}`).join(", ");
   const extra = [d.protein_g != null ? `${f0(d.protein_g)} g protein` : null, d.sleep_hours != null ? `slept ${f1(d.sleep_hours)} h` : null,
-    d.strain != null ? `strain ${f1(d.strain)}` : null, wk || null, d.steps != null ? `${f0(d.steps)} steps` : null].filter(Boolean).join(" · ");
+    d.strain != null ? `strain ${f1(d.strain)}` : null, wk || null, d.walks ? `${d.walks} walk${d.walks > 1 ? "s" : ""}` : null, d.steps != null ? `${f0(d.steps)} steps` : null].filter(Boolean).join(" · ");
   return `<div class="log"><div><div class="dn">${dObj(d.date).getUTCDate()}</div><div class="lwd ${isToday ? "now" : ""}">${WD[dObj(d.date).getUTCDay()].toUpperCase()}</div></div>
     <div><div class="top"><span><b style="font-weight:500">${d.weight_lb != null ? f1(d.weight_lb) : "—"}</b> ${d.weight_delta_lb != null ? `<span class="${d.weight_delta_lb <= 0 ? "down" : "up"}">${d.weight_delta_lb > 0 ? "+" : ""}${f1(d.weight_delta_lb)}</span>` : ""}</span>${d.recovery != null ? `<span class="${d.recovery < 34 ? "up" : "muted"}">REC ${f0(d.recovery)}%</span>` : ""}<span class="tag">${esc(d.day_type)}</span></div>
     <div class="lbar">${k != null ? `<span class="${open ? "dash" : ""}" style="width:${Math.min(100, (k / sc) * 100)}%"></span>` : ""}${tk ? `<i style="left:${(tk / sc) * 100}%"></i>` : ""}</div>

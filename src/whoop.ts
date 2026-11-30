@@ -115,6 +115,8 @@ export function localDateFromOffset(iso: string, offset?: string | null): string
   const mins = m ? (m[1] === "-" ? -1 : 1) * (+m[2]! * 60 + +m[3]!) : 0;
   return new Date(Date.parse(iso) + mins * 60_000).toISOString().slice(0, 10);
 }
+/** A cycle begins at sleep onset; the day it belongs to is the day you were awake (local date of start + 12 h). */
+export const cycleDay = (start: string, offset?: string | null) => localDateFromOffset(new Date(Date.parse(start) + 12 * 3600_000).toISOString(), offset);
 const n = (v: unknown) => (typeof v === "number" && isFinite(v) ? v : null);
 function upserts(db: D1Database, kind: string, recs: any[]): D1PreparedStatement[] {
   const now = nowIso();
@@ -124,7 +126,7 @@ function upserts(db: D1Database, kind: string, recs: any[]): D1PreparedStatement
       case "cycle": return db.prepare(`INSERT INTO whoop_cycle (id, start_at, end_at, tz_offset, local_date, score_state, strain, kilojoule, avg_hr, max_hr, step_count, updated_at, synced_at)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (id) DO UPDATE SET start_at=excluded.start_at, end_at=excluded.end_at, tz_offset=excluded.tz_offset, local_date=excluded.local_date,
         score_state=excluded.score_state, strain=excluded.strain, kilojoule=excluded.kilojoule, avg_hr=excluded.avg_hr, max_hr=excluded.max_hr, step_count=excluded.step_count, updated_at=excluded.updated_at, synced_at=excluded.synced_at`)
-        .bind(r.id, r.start, r.end ?? null, r.timezone_offset ?? null, localDateFromOffset(r.start, r.timezone_offset), r.score_state ?? null,
+        .bind(r.id, r.start, r.end ?? null, r.timezone_offset ?? null, cycleDay(r.start, r.timezone_offset), r.score_state ?? null,
           n(s.strain), n(s.kilojoule), n(s.average_heart_rate), n(s.max_heart_rate), n(r.step_count), r.updated_at ?? null, now);
       case "recovery": return db.prepare(`INSERT INTO whoop_recovery (cycle_id, sleep_id, score_state, user_calibrating, recovery_score, rhr, hrv_ms, spo2, skin_temp_c, updated_at, synced_at)
         VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (cycle_id) DO UPDATE SET sleep_id=excluded.sleep_id, score_state=excluded.score_state, user_calibrating=excluded.user_calibrating,
