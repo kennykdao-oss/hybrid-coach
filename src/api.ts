@@ -249,3 +249,65 @@ api.get("/export", async c => {
   c.header("Content-Disposition", `attachment; filename="hybrid-export-${today(c.env)}.json"`);
   return c.json({ exported_at: nowIso(), schema_version: 1, tables: out });
 });
+
+// ---------------- home (Today screen) ----------------
+// Everything the Today screen shows, computed here so the browser and the AI never do arithmetic.
+api.get("/home", async c => {
+  const db = c.env.DB, t = today(c.env);
+  const wk = A.lastCompleteWeek(t), prev = { start: A.addDays(wk.start, -7), end: A.addDays(wk.end, -7) };
+  const from = A.addDays(t, -40);
+  const [w, versions, plan, nut, metrics, phase, gKg, prof, openIssues, overrides] = await Promise.all([
+    effectiveWeights(db, from, t), loadTargetVersions(db), planOn(db, t),
+    db.prepare("SELECT * FROM nutrition_day WHERE local_date BETWEEN ? AND ?").bind(prev.start, t).all<any>(),
+    db.prepare("SELECT local_date, metric, value FROM daily_metric WHERE local_date BETWEEN ? AND ?").bind(A.addDays(t, -13), t).all<any>(),
+    currentPhase(db, t), goalKg(db), db.prepare("SELECT reference_weight_kg, reference_weight_date FROM user_profile WHERE id='owner'").first<any>(),
+    db.prepare("SELECT COUNT(*) n FROM import_issue WHERE status='open'").first<number>("n"),
+    db.prepare("SELECT local_date, day_type FROM day_override WHERE local_date BETWEEN ? AND ?").bind(prev.start, t).all<any>(),
+  ]);
+  const roll = A.rollingAverage(w, A.addDays(t, -27), t);
+  const byDate = new Map(w.map(x => [x.date, x]));
+  const nutMap = new Map(nut.results.map((n: any) => [n.local_date, n]));
+  const ov = new Map(overrides.results.map((o: any) => [o.local_date, o.day_type]));
+  const metric = (d: string, m: string) => metrics.results.find((x: any) => x.local_date === d && x.metric === m)?.value ?? null;
+  const lb = (kg: number | null | undefined) => (kg == null ? null : A.round(kgToLb(kg)));
+
+  const week = (r: { start: string; end: string }) => {
+    const dates = A.dateRange(r.start, r.end);
+    const cov = A.coverage(dates, new Map(nut.results.map((n: any) => [n.local_date, { date: n.local_date, kcal: n.kcal, completeness: n.completeness }])));
+    const counted = dates.map(d => nutMap.get(d)).filter((n: any) => n && A.COUNTED.has(n.completeness)) as any[];
+    const scored = counted.map(n => { const dt = A.dayTypeFor(n.local_date, plan, ov.get(n.local_date)); const tg = A.targetFor(versions, n.local_date, dt);
+      return { n, tg, k: tg?.kcal && n.kcal != null ? A.kcalScore(n.kcal, tg.kcal) : null, pHit: tg?.protein_g && n.protein_g != null ? n.protein_g >= tg.protein_g : null }; });
+    const wAvg = A.mean(w.filter(x => x.date >= r.start && x.date <= r.end).map(x => x.kg));
+    const avg = (k: string) => A.mean(counted.map(n => n[k]).filter((v: any) => v != null));
+    const tgtKcal = A.mean(scored.map(s => s.tg?.kcal).filter((v): v is number => v != null));
+    return { start: r.start, end: r.end, weight_avg_lb: lb(wAvg), weigh_ins: w.filter(x => x.date >= r.start && x.date <= r.end).length,
+      coverage: cov, kcal_avg: avg("kcal"), kcal_target_avg: tgtKcal, protein_avg: avg("protein_g"), fiber_avg: avg("fiber_g"), water_ml_avg: avg("water_ml"),
+      adherence_kcal: A.mean(scored.map(s => s.k).filter((v): v is number => v != null)),
+      protein_days_hit: scored.filter(s => s.pHit === true).length, protein_days_scored: scored.filter(s => s.pHit != null).length };
+  };
+  const thisWeek = week(wk), lastWeek = week(prev);
+
+  const logbook = A.dateRange(A.addDays(t, -6), t).reverse().map(d => {
+    const n = nutMap.get(d), dt = A.dayTypeFor(d, plan, ov.get(d)), tg = A.targetFor(versions, d, dt);
+    const prevW = [...w].reverse().find(x => x.date < d);
+    const wd = byDate.get(d);
+    return { date: d, day_type: dt, planned: null as string | null, weight_lb: lb(wd?.kg), weight_delta_lb: wd && prevW && A.diffDays(prevW.date, d) <= 3 ? A.round(kgToLb(wd.kg - prevW.kg)) : null,
+      kcal: n?.kcal ?? null, completeness: n?.completeness ?? null, target_kcal: tg?.kcal ?? null, protein_g: n?.protein_g ?? null,
+      steps: metric(d, "steps"), sleep_hours: metric(d, "sleep_hours") };
+  });
+
+  let forecast: unknown = null;
+  if (gKg != null) {
+    const f = A.forecastGoal({ weights: w, today: t, goalKg: gKg, phase: phase?.kind ?? "unknown" });
+    forecast = f.status === "ok" ? { status: "ok", likely: A.addDays(t, Math.round(f.daysMid)), range: [A.addDays(t, Math.round(f.daysFast)), f.daysSlow == null ? null : A.addDays(t, Math.round(f.daysSlow))],
+      rate_lb_per_week: A.round(kgToLb(f.ratePerWeekKg), 2) } : { status: f.status, reason: f.reason };
+  }
+  const last = w[w.length - 1];
+  const trend = roll[roll.length - 1]?.avg ?? null;
+  return c.json({
+    today: t, phase, goal_lb: lb(gKg), reference: prof ? { weight_lb: lb(prof.reference_weight_kg), date: prof.reference_weight_date } : null,
+    weight: { latest_lb: lb(last?.kg), latest_date: last?.date ?? null, trend_lb: lb(trend), to_goal_lb: trend != null && gKg != null ? A.round(kgToLb(trend - gKg)) : null,
+      spark: roll.map(r => lb(r.avg)) },
+    this_week: thisWeek, last_week: lastWeek, logbook, forecast, open_issues: openIssues ?? 0,
+  });
+});

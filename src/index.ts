@@ -1,25 +1,41 @@
 import { Hono } from "hono";
 import { api, type Env as ApiEnv } from "./api";
+import { auth, authAdmin, principalFrom, type AuthEnv } from "./auth";
 import { ingestBatch } from "./ingest";
 import { Batch } from "./schema";
-import { timingSafeEqual } from "./util";
 
-export type Env = ApiEnv & { OWNER_TOKEN?: string };
+export type Env = ApiEnv & AuthEnv & { ASSETS?: Fetcher };
+
+const SECURITY_HEADERS: Record<string, string> = {
+  "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), publickey-credentials-get=(self), publickey-credentials-create=(self)",
+};
 
 const app = new Hono<{ Bindings: Env }>();
-
+app.use("*", async (c, next) => { await next(); for (const [k, v] of Object.entries(SECURITY_HEADERS)) c.res.headers.set(k, v); });
 app.get("/health", c => c.json({ ok: true }));
+app.route("/auth", auth);
 
-// Phase 2 auth: a single owner bearer token (wrangler secret). Passkey sessions replace this for the dashboard in Phase 3;
-// the token remains for the local import CLI and iPhone Shortcut (to be split into per-device, write-only ingest tokens).
-app.use("/api/*", auth);
-app.use("/ingest/*", auth);
-async function auth(c: any, next: () => Promise<void>) {
-  const want = c.env.OWNER_TOKEN, got = (c.req.header("Authorization") ?? "").replace(/^Bearer /, "");
-  if (!want || want.length < 32) return c.json({ error: "Server not configured: set OWNER_TOKEN (≥ 32 chars)." }, 503);
-  if (!got || !timingSafeEqual(got, want)) return c.json({ error: "Unauthorized" }, 401);
+// Data routes: an owner session (passkey) or the owner token (local import CLI). Never anonymous.
+app.use("/api/*", async (c, next) => {
+  if (!c.env.RP_ID && !c.env.OWNER_TOKEN) return c.json({ error: "Server not configured." }, 503);
+  const p = await principalFrom(c);
+  if (!p) return c.json({ error: "Unauthorized" }, 401);
+  // CSRF: cookie-authenticated writes must carry a custom header (cannot be sent cross-site without a CORS preflight).
+  if (p.kind === "session" && c.req.method !== "GET" && c.req.header("X-Hybrid") !== "1") return c.json({ error: "Missing X-Hybrid header" }, 403);
+  c.header("Cache-Control", "no-store");
   await next();
-}
+});
+// Bulk ingest: owner token only.
+app.use("/ingest/*", async (c, next) => {
+  if (!c.env.OWNER_TOKEN || c.env.OWNER_TOKEN.length < 32) return c.json({ error: "Server not configured: set OWNER_TOKEN (≥ 32 chars)." }, 503);
+  const p = await principalFrom(c);
+  if (p?.kind !== "owner_token") return c.json({ error: "Unauthorized" }, 401);
+  await next();
+});
 
 app.post("/ingest/batch", async c => {
   const len = +(c.req.header("Content-Length") ?? 0);
@@ -29,8 +45,19 @@ app.post("/ingest/batch", async c => {
   return c.json(await ingestBatch(c.env, p.data));
 });
 
+app.route("/api/auth", authAdmin);
 app.route("/api", api);
-app.onError((err, c) => { console.error("unhandled", err.name); return c.json({ error: "Internal error" }, 500); });
+
+// Everything else: the dashboard's static files (they contain no personal data; all data comes from /api after login).
+app.all("*", async c => {
+  if (!c.env.ASSETS) return c.json({ error: "Not found" }, 404);
+  const r = await c.env.ASSETS.fetch(c.req.raw);
+  const res = new Response(r.body, r);
+  if ((res.headers.get("Content-Type") ?? "").includes("text/html")) res.headers.set("Cache-Control", "no-cache");
+  return res;
+});
+
+app.onError((err, c) => { console.error("unhandled", err.name, err.message.slice(0, 120)); return c.json({ error: "Internal error" }, 500); });
 
 export default {
   fetch: app.fetch,

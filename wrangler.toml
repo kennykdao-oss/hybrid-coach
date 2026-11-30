@@ -12,6 +12,14 @@ database_name = "hybrid"
 database_id = "7c11c312-fdae-4227-ba56-da7d41ec19e5"
 migrations_dir = "migrations"
 
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+not_found_handling = "single-page-application"
+
 [vars]
 TZ_DEFAULT = "America/New_York"
-# Secrets (wrangler secret put): OWNER_TOKEN, TOKEN_ENCRYPTION_KEY, WHOOP_CLIENT_ID, WHOOP_CLIENT_SECRET
+RP_NAME = "HYBRID"
+# RP_ID and ORIGIN are set per deployment (see docs/SETUP.md); local dev overrides them in .dev.vars
+# Secrets (wrangler secret put): OWNER_TOKEN; later TOKEN_ENCRYPTION_KEY, WHOOP_CLIENT_ID, WHOOP_CLIENT_SECRET
