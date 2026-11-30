@@ -44,9 +44,11 @@ function toCanonical(field: string, v: number, unitRaw: string): number | null {
 }
 
 export function parseShortcutBody(body: string, tz: string) {
-  const days = new Map<string, Record<string, number>>(), rejected: string[] = [];
+  const days = new Map<string, Record<string, number>>(), rejected: string[] = [], seen = new Set<string>();
   for (const raw of body.split(/\r?\n/)) {
     const line = raw.trim(); if (!line) continue;
+    if (seen.has(line)) continue;                                                // an identical line sent twice counts once
+    seen.add(line);
     const parts = line.split(";");
     if (parts.length < 3) { rejected.push(line.slice(0, 80)); continue; }
     // The value may arrive as "2450" or, when the whole sample is inserted, as "2,450 kcal".
@@ -58,6 +60,10 @@ export function parseShortcutBody(body: string, tz: string) {
     d[field] = (d[field] ?? 0) + val;                                            // multiple samples for one day add up
     days.set(date, d);
   }
+  // Implausible daily totals are refused rather than stored (usually a Shortcut wiring mistake).
+  const MAX: Record<string, number> = { kcal: 10000, protein_g: 600, carbs_g: 1500, fat_g: 600, fiber_g: 200, water_ml: 15000 };
+  for (const [date, d] of days) for (const k of Object.keys(d)) if (d[k]! > MAX[k]!) { rejected.push(`${k} ${date}: ${Math.round(d[k]!)} is not plausible`); delete d[k]; }
+  for (const [date, d] of days) if (!Object.keys(d).length) days.delete(date);
   return { days, rejected };
 }
 

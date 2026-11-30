@@ -33,6 +33,16 @@ describe("shortcut parser", () => {
   });
 });
 
+describe("shortcut safety", () => {
+  it("counts repeated identical lines once and refuses implausible totals", () => {
+    const line = "kcal;2026-11-30T09:00:00-05:00;357.6 Cal;Cal";
+    const { days, rejected } = parseShortcutBody(Array(65).fill(line).join("\n") + "\nprotein;2026-11-30;900;g", "America/New_York");
+    expect(days.get("2026-11-30")).toEqual({ kcal: 357.6 });
+    expect(rejected.some(r => r.startsWith("protein_g"))).toBe(true);
+    expect(parseShortcutBody("kcal;2026-11-30;12000;kcal", "America/New_York").days.size).toBe(0);
+  });
+});
+
 describe("/ingest/shortcut", () => {
   it("device tokens can only write; revoked tokens are refused", async () => {
     const dev = await newDevice();
