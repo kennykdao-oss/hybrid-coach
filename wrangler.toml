@@ -1,10 +1,9 @@
 name = "hybrid"
 main = "src/index.ts"
+workers_dev = true
 compatibility_date = "2026-11-01"
 
-# Times are UTC; the handler maps to America/New_York (DST-safe: fires at both candidate hours, code checks local time).
-[triggers]
-crons = ["0 3,4 * * *", "30 11,12 * * *", "0 22,23 * * 0"]
+# Cron triggers return in Phase 6 (scheduled jobs). See docs/ARCHITECTURE.md §5.
 
 [[d1_databases]]
 binding = "DB"
@@ -12,14 +11,21 @@ database_name = "hybrid"
 database_id = "7c11c312-fdae-4227-ba56-da7d41ec19e5"
 migrations_dir = "migrations"
 
-[assets]
-directory = "./public"
-binding = "ASSETS"
-run_worker_first = true
-not_found_handling = "single-page-application"
+# Dashboard files are bundled into the Worker as text/data modules (see src/static.ts).
+[[rules]]
+type = "Text"
+globs = ["**/*.html", "**/*.css", "**/*.js.txt", "**/*.webmanifest", "**/*.svg"]
+fallthrough = false
+
+[[rules]]
+type = "Data"
+globs = ["**/*.png"]
+fallthrough = false
 
 [vars]
 TZ_DEFAULT = "America/New_York"
 RP_NAME = "HYBRID"
-# RP_ID and ORIGIN are set per deployment (see docs/SETUP.md); local dev overrides them in .dev.vars
+RP_ID = "hybrid.kennykdao.workers.dev"
+ORIGIN = "https://hybrid.kennykdao.workers.dev"
+# local dev overrides RP_ID / ORIGIN in .dev.vars
 # Secrets (wrangler secret put): OWNER_TOKEN; later TOKEN_ENCRYPTION_KEY, WHOOP_CLIENT_ID, WHOOP_CLIENT_SECRET

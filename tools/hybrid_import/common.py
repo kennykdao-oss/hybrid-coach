@@ -90,7 +90,8 @@ def post(batch: Batch, url: str, token: str):
     totals = {"inserted": 0, "updated": 0, "unchanged": 0, "conflicts": 0, "issues": 0}
     for ch in batch.chunks():
         req = urllib.request.Request(url.rstrip("/") + "/ingest/batch", data=json.dumps(ch).encode(), method="POST",
-                                     headers={"Content-Type": "application/json", "Authorization": "Bearer " + token})
+                                     headers={"Content-Type": "application/json", "Authorization": "Bearer " + token,
+                                              "User-Agent": "hybrid-import/0.2"})  # Cloudflare blocks the default Python-urllib agent (error 1010)
         with urllib.request.urlopen(req, timeout=60) as r:
             res = json.load(r)
         if res.get("duplicate_file"):

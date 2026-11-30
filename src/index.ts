@@ -4,7 +4,7 @@ import { auth, authAdmin, principalFrom, type AuthEnv } from "./auth";
 import { ingestBatch } from "./ingest";
 import { Batch } from "./schema";
 
-export type Env = ApiEnv & AuthEnv & { ASSETS?: Fetcher };
+export type Env = ApiEnv & AuthEnv;
 
 const SECURITY_HEADERS: Record<string, string> = {
   "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -49,13 +49,7 @@ app.route("/api/auth", authAdmin);
 app.route("/api", api);
 
 // Everything else: the dashboard's static files (they contain no personal data; all data comes from /api after login).
-app.all("*", async c => {
-  if (!c.env.ASSETS) return c.json({ error: "Not found" }, 404);
-  const r = await c.env.ASSETS.fetch(c.req.raw);
-  const res = new Response(r.body, r);
-  if ((res.headers.get("Content-Type") ?? "").includes("text/html")) res.headers.set("Cache-Control", "no-cache");
-  return res;
-});
+app.get("*", async c => (await import("./static")).serveStatic(new URL(c.req.url).pathname));
 
 app.onError((err, c) => { console.error("unhandled", err.name, err.message.slice(0, 120)); return c.json({ error: "Internal error" }, 500); });
 
