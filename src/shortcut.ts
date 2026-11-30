@@ -71,6 +71,10 @@ export async function deviceFromRequest(c: any): Promise<{ id: string } | null> 
 export const shortcutIngest = new Hono<{ Bindings: Env }>();      // mounted at /ingest/shortcut (device token)
 shortcutIngest.post("/", async c => {
   const dev = await deviceFromRequest(c);
+  // Metadata only (never the body): helps diagnose a Shortcut that "loses the connection".
+  const h = (k: string) => (c.req.header(k) ?? "").slice(0, 80);
+  await c.env.DB.prepare("INSERT INTO auth_event (id, kind, detail, created_at) VALUES (?,?,?,?)").bind(ulid(), "shortcut_attempt",
+    JSON.stringify({ device: !!dev, auth: h("Authorization") ? "present" : "missing", ct: h("Content-Type"), len: h("Content-Length"), te: h("Transfer-Encoding"), ua: h("User-Agent") }), nowIso()).run();
   const owner = !dev && c.env.OWNER_TOKEN && timingSafeEqual((c.req.header("Authorization") ?? "").replace(/^Bearer /, ""), c.env.OWNER_TOKEN);
   if (!dev && !owner) return c.json({ error: "Unauthorized" }, 401);
   const body = await c.req.text();
