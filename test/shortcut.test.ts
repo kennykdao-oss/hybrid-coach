@@ -70,6 +70,13 @@ describe("/ingest/shortcut", () => {
     expect(dv.last_used_at).toBeTruthy(); expect(JSON.parse(dv.last_payload_summary).days).toHaveLength(2);
   });
 
+  it("accepts the lines wrapped in JSON or a form field", async () => {
+    const dev = await newDevice();
+    const j = await (await app.request("/ingest/shortcut", { method: "POST", headers: { Authorization: "Bearer " + dev.token, "Content-Type": "application/json" }, body: JSON.stringify({ text: day("2026-11-29") }) }, env)).json() as any;
+    expect(j.days).toBe(1);
+    const f = await (await app.request("/ingest/shortcut", { method: "POST", headers: { Authorization: "Bearer " + dev.token, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ text: day("2026-11-28") }).toString() }, env)).json() as any;
+    expect(f.days).toBe(1);
+  });
   it("never overrides a manual entry", async () => {
     const dev = await newDevice();
     await req("POST", "/ingest/batch", JSON.stringify({ source: "manual", job: { file_name: "m", file_sha256: "c".repeat(64), chunk: 0, of: 1 },

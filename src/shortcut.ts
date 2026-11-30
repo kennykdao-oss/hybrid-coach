@@ -77,7 +77,11 @@ shortcutIngest.post("/", async c => {
     JSON.stringify({ device: !!dev, auth: h("Authorization") ? "present" : "missing", ct: h("Content-Type"), len: h("Content-Length"), te: h("Transfer-Encoding"), ua: h("User-Agent") }), nowIso()).run();
   const owner = !dev && c.env.OWNER_TOKEN && timingSafeEqual((c.req.header("Authorization") ?? "").replace(/^Bearer /, ""), c.env.OWNER_TOKEN);
   if (!dev && !owner) return c.json({ error: "Unauthorized" }, 401);
-  const body = await c.req.text();
+  // Body: plain text, or JSON {"text": "..."}, or a form field "text" (whichever the Shortcut manages to send).
+  const ct = c.req.header("Content-Type") ?? "";
+  let body = await c.req.text();
+  if (ct.includes("json")) { try { const j = JSON.parse(body); body = typeof j?.text === "string" ? j.text : body; } catch { /* treat as text */ } }
+  else if (ct.includes("x-www-form-urlencoded")) body = new URLSearchParams(body).get("text") ?? body;
   if (body.length > MAX_BODY) return c.json({ error: "Too large" }, 413);
   const tz = c.env.TZ_DEFAULT ?? "America/New_York", today = localDate(new Date(), tz);
   const { days, rejected } = parseShortcutBody(body, tz);
