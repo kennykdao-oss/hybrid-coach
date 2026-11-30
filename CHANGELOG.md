@@ -1,4 +1,9 @@
 # Changelog
+## 0.4.0: 2026-11-30 · iPhone Shortcut (Apple Health)
+- `POST /ingest/shortcut`: receives daily calories, protein, carbs, fat, fiber and water from an iOS Shortcut. Lenient parsing (ISO or locale dates, `2,450`, `64,5`, kJ/mg/oz/L/fl oz/cups), unknown lines reported back, never guessed.
+- Write-only device keys: create (shown once), list, revoke in Settings → iPhone Shortcut, with a preview of the last data received.
+- Tests: 61 server tests.
+
 ## 0.3.0: 2026-11-30 · WHOOP
 - WHOOP v2 integration: guided app setup in Settings, OAuth connect, encrypted credentials and tokens, automatic refresh, nightly + morning sync, one-click history import.
 - Today: recovery and sleep tiles (vs your 90-day baseline), recovery line in the coach's note; Logbook shows recovery, sleep, strain and workouts.

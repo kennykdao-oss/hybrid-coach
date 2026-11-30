@@ -15,3 +15,4 @@
 4. `npx wrangler secret put OWNER_TOKEN` (random, 40+ characters; keep a copy in `private/` for the import CLI).
 5. Create the first device link: `POST /api/auth/setup-code` with the owner token, then open the returned link on the iPhone.
 6. Import history with `python3 -m tools.hybrid_import … --post https://<worker>`.
+7. iPhone Shortcut: Settings → iPhone Shortcut → Create Shortcut key, then build the Shortcut described in `docs/INTEGRATIONS.md` (Apple Health section).

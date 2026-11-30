@@ -3,6 +3,7 @@ import { api, type Env as ApiEnv } from "./api";
 import { auth, authAdmin, principalFrom, type AuthEnv } from "./auth";
 import { ingestBatch } from "./ingest";
 import { Batch } from "./schema";
+import { devicesApi, shortcutIngest } from "./shortcut";
 import { sync as whoopSync, whoopApi, whoopCallback, type WhoopEnv } from "./whoop";
 
 export type Env = ApiEnv & AuthEnv & WhoopEnv;
@@ -31,8 +32,11 @@ app.use("/api/*", async (c, next) => {
   c.header("Cache-Control", "no-store");
   await next();
 });
+// iPhone Shortcut: write-only device token (or owner token); checked inside the route. Never reads data.
+app.route("/ingest/shortcut", shortcutIngest);
 // Bulk ingest: owner token only.
 app.use("/ingest/*", async (c, next) => {
+  if (new URL(c.req.url).pathname === "/ingest/shortcut") return next();
   if (!c.env.OWNER_TOKEN || c.env.OWNER_TOKEN.length < 32) return c.json({ error: "Server not configured: set OWNER_TOKEN (≥ 32 chars)." }, 503);
   const p = await principalFrom(c);
   if (p?.kind !== "owner_token") return c.json({ error: "Unauthorized" }, 401);
@@ -49,6 +53,7 @@ app.post("/ingest/batch", async c => {
 
 app.route("/api/auth", authAdmin);
 app.route("/api/whoop", whoopApi);
+app.route("/api/devices", devicesApi);
 app.route("/api", api);
 
 // Everything else: the dashboard's static files (they contain no personal data; all data comes from /api after login).

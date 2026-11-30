@@ -55,3 +55,15 @@ Nothing below has been tested against your real accounts yet. That happens in Ph
 - Cloudflare Access for Workers: https://developers.cloudflare.com/workers/configuration/cloudflare-access/ · Zero Trust plans: https://www.cloudflare.com/plans/sase-zero-trust.md
 - Cloudflare remote MCP + OAuth: https://blog.cloudflare.com/remote-model-context-protocol-servers-mcp/
 - Supabase pausing: https://supabase.com/docs/guides/platform/free-project-pausing
+
+## iPhone Shortcut "HYBRID Sync" (as built, D-032)
+Sends daily nutrition totals that Cronometer writes to Apple Health. One line per metric per day: `kcal;2026-11-30T00:00:00-05:00;2450;kcal`.
+1. Settings → iPhone Shortcut → **Create Shortcut key** (shown once).
+2. New Shortcut "HYBRID Sync":
+   - **Date** (Current Date) → **Adjust Date**: subtract 2 days → **Adjust Date**: Get Start of Day → **Set Variable** `Since`.
+   - For each of Dietary Energy (`kcal`), Protein (`protein`), Carbohydrates (`carbs`), Total Fat (`fat`), Fiber (`fiber`), Water (`water`):
+     **Find All Health Samples** where Type is …, Start Date is after `Since`, Group By **Day** → **Repeat with Each** → **Text** `kcal;[Repeat Item › Start Date, ISO 8601];[Repeat Item › Value];[Repeat Item › Unit]` → **Add to Variable** `Lines` → End Repeat.
+   - **Combine Text** `Lines` with New Lines → **Get Contents of URL** `https://<worker>/ingest/shortcut`, Method POST, Header `Authorization: Bearer <key>`, Request Body **File** = Combined Text → (first time) **Show Result**.
+3. Run it once by hand to grant Health permissions; Settings shows "Receiving".
+4. Automation → App → Cronometer → **Is Closed** → Run Immediately → HYBRID Sync. (Health data is unreadable while locked, so time-of-day triggers are unreliable.)
+Re-sending is harmless: identical payloads are skipped, changed days update with an audit trail, manual entries and Cronometer CSV imports always win.

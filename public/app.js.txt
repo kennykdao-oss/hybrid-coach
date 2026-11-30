@@ -265,11 +265,12 @@ async function settings(m) {
       ${passkeys.map(p => `<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${esc(p.label || "Passkey")}</b><div class="small muted">added ${esc(fmtShort(p.created_at.slice(0, 10)))}${p.last_used_at ? ` · last used ${esc(fmtShort(p.last_used_at.slice(0, 10)))}` : ""}${p.backed_up ? " · synced via iCloud Keychain" : ""}</div></div>
         ${passkeys.length > 1 ? `<button class="btn sm ghost danger" data-del="${esc(p.id)}">Remove</button>` : ""}</div>`).join("")}
       <div id="newdev"></div></section>
+    <section class="sec c12" id="iphone"><div class="sh"><h2>iPhone Shortcut (Apple Health)</h2><span id="ip-pill"></span></div><div id="ip-body"><p class="muted small">Loading…</p></div></section>
     <section class="sec c12" id="whoop"><div class="sh"><h2>WHOOP</h2><span id="wh-pill"></span></div><div id="wh-body"><p class="muted small">Loading…</p></div></section>
     <section class="sec c6"><div class="sh"><h2>Your data</h2></div><p class="small muted" style="margin-top:0">Download everything HYBRID stores about you as one JSON file.</p><button class="btn" id="export">Export everything</button></section>
     <section class="sec c6"><div class="sh"><h2>Session</h2></div><div class="row"><button class="btn" id="logout">Sign out</button><button class="btn ghost danger" id="logout-all">Sign out on all devices</button></div></section>
   </div>`;
-  whoopCard();
+  whoopCard(); iphoneCard();
   $("#goal-save").addEventListener("click", async () => { try { await call("/api/goal", { method: "PUT", body: { goal_weight_lb: +$("#goal").value } }); toast("Goal saved"); } catch (e) { toast(e.message); } });
   $("#add-dev").addEventListener("click", async () => {
     try { const r = await call("/api/auth/setup-code", { method: "POST", body: { label: "Added from Settings" } });
@@ -284,6 +285,32 @@ async function settings(m) {
     } catch (e) { toast(e.message); } });
   $("#logout").addEventListener("click", async () => { await call("/auth/logout", { method: "POST" }); boot(); });
   $("#logout-all").addEventListener("click", async () => { await call("/api/auth/sign-out-everywhere", { method: "POST" }); boot(); });
+}
+
+// ---------------- iPhone Shortcut card ----------------
+async function iphoneCard(newToken) {
+  const box = $("#ip-body"), pill = $("#ip-pill"); if (!box) return;
+  let devices; try { ({ devices } = await call("/api/devices")); } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  const live = devices.filter(d => !d.revoked_at), last = live.find(d => d.last_used_at);
+  const ago = last ? Math.round((Date.now() - new Date(last.last_used_at)) / 36e5) : null;
+  pill.innerHTML = !live.length ? `<span class="pill"><span class="dot"></span>Not set up</span>`
+    : !last ? `<span class="pill warn"><span class="dot"></span>Waiting for first run</span>`
+    : `<span class="pill ${ago <= 36 ? "good" : "warn"}"><span class="dot"></span>${ago <= 36 ? "Receiving" : "Quiet for " + Math.round(ago / 24) + " days"}</span>`;
+  const sum = last?.last_payload_summary ? JSON.parse(last.last_payload_summary) : null;
+  const lastHtml = sum ? `<p class="small" style="margin-top:0">Last received ${esc(new Date(sum.at).toLocaleString())}${sum.rejected ? ` · ${sum.rejected} line(s) not understood` : ""}:</p>
+      <div class="small mono" style="display:grid;gap:2px;margin-bottom:12px">${sum.days.map(d => `<div>${esc(fmtLong(d.date))} · ${f0(d.kcal)} kcal · ${f0(d.protein_g)} g protein · ${f0(d.fiber_g)} g fiber${d.completeness === "provisional" ? " · so far today" : ""}</div>`).join("") || "<div>no days in that run</div>"}</div>` : "";
+  const tokenHtml = newToken ? `<div class="item" style="grid-template-columns:1fr"><div class="small"><b>Your Shortcut key.</b> Copy it into the Shortcut now. HYBRID only shows it once. It can only <i>send</i> food totals; it can't read anything.</div>
+      <div class="row" style="flex-wrap:nowrap"><input class="inp mono small" id="ip-tok" readonly value="${esc(newToken)}"><button class="btn sm" id="ip-copy">Copy</button></div></div>` : "";
+  box.innerHTML = `${lastHtml}${tokenHtml}
+    <p class="small muted" style="margin-top:0">Sends the calories, protein, carbs, fat, fiber and water that Cronometer writes to Apple Health. Send to <span class="mono">${esc(location.origin)}/ingest/shortcut</span>.</p>
+    ${live.map(d => `<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${esc(d.name)}</b><div class="small muted">created ${esc(fmtShort(d.created_at.slice(0, 10)))}${d.last_used_at ? ` · last sent ${esc(new Date(d.last_used_at).toLocaleString())}` : " · never used"}</div></div>
+      <button class="btn sm ghost danger" data-revoke="${esc(d.id)}">Revoke</button></div>`).join("")}
+    <div class="row"><button class="btn ${live.length ? "" : "primary"}" id="ip-new">${live.length ? "Make a new key" : "Create Shortcut key"}</button></div>`;
+  $("#ip-copy")?.addEventListener("click", async () => { try { await navigator.clipboard.writeText(newToken); toast("Key copied"); } catch { $("#ip-tok").select(); } });
+  $("#ip-new").addEventListener("click", async () => { try { const r = await call("/api/devices", { method: "POST", body: { name: "iPhone Shortcut" } }); iphoneCard(r.token); } catch (e) { toast(e.message); } });
+  box.querySelectorAll("[data-revoke]").forEach(b => b.addEventListener("click", async () => {
+    if (!confirm("Revoke this key? The Shortcut using it will stop sending.")) return;
+    try { await call(`/api/devices/${encodeURIComponent(b.dataset.revoke)}`, { method: "DELETE" }); toast("Key revoked"); iphoneCard(); } catch (e) { toast(e.message); } }));
 }
 
 // ---------------- WHOOP card ----------------
