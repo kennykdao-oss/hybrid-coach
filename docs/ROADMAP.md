@@ -1,0 +1,18 @@
+# Implementation Roadmap (Deliverable 7)
+
+Each phase ends with: tests green → security notes → docs updated → demo → your sign-off.
+
+| Phase | Milestone | Depends on | Acceptance criteria | Key tests | Risks | Your decisions |
+|---|---|---|---|---|---|---|
+| **0 · Discovery** ✅ (this delivery) | Assessment, audit, feasibility, architecture, prototype, sample session | — | You approve direction | — | — | Q1–Q6 |
+| **1 · Prototype sign-off** | Iterate the prototype until it "feels right" | Phase 0 | You approve layout, navigation, flows | Visual review on iPhone + Mac | Taste drift | Design tweaks |
+| **2 · Data foundation** 🟡 server + importers done (2026-11-30); dashboard UI, passkeys, R2 backup pending | Repo scaffold, D1 schema + migrations, workbook import CLI, Cronometer CSV import, manual weight, targets/goals/schedule management, export & backup | Q4 (hosting) | Workbook imports 1,596 days with a summary (ok/incomplete/skipped/conflict); re-import = 0 new rows; CSV `Total` handled; every number traceable to a cell/raw record | Idempotency, unit conversion, missing≠0, typo flags, target-version freezing, backup→restore | Workbook edge cases | Confirm inferred historical phases; resolve ~20 flagged cells |
+| **3 · Live integrations** (~1–2 wks) | WHOOP OAuth + poller; iPhone Shortcuts (Sync, Log weight); scale path | Phase 2, WHOOP dev app, Q3, Q6 | 7 consecutive days of hands-off WHOOP data; Shortcut sync verified with phone **locked at 23:00** (expected fail) and on unlock (expected success); workout dedupe correct on your real week | Token refresh/expiry/revocation; pagination; pending scores; DST; dedupe fixtures | iOS automation flakiness; Health field gaps (fiber/water) | Health Auto Export purchase if needed |
+| **4 · Analytics** (~1 wk) | Trend weight, rolling 7/14/30/90, adherence (day-type aware), completeness + weekend-bias, maintenance estimate with plausibility gate, forecast band, phase comparison, 5 MVP alerts | Phase 2 data | Golden-file tests reproduce hand-checked values; forecast hidden when data is insufficient or phase ≠ cut | Analytics test suite (see TEST_PLAN) | Over-precision | Alert thresholds, safety floors |
+| **5 · Claude coaching** (~1 wk) | Remote MCP (read + propose), OAuth, **HYBRID Coach page in Claude (D-017)**, coaching instructions as Project + MCP prompt, weekly pack, proposal → approval with passkey, journal, action items | Phases 2–4, Q5 | Full Sunday session run with Claude on your phone; proposal cannot be approved via MCP; rejected proposal leaves targets unchanged | MCP permission tests; approval bypass attempts; coaching evals (10 scripted scenarios incl. underfueling, travel, incomplete logs) | Connector setup friction | Scheduled-task prompt |
+| **6 · Automation** (~3–5 days) | Cron jobs live; reconciliation; reminders; alerts; retries; failure reporting; Claude scheduled draft | Phase 5 | 14 days unattended: every run in `sync_run`; ≤ 1 nudge/day; no duplicate alerts | Fault injection (WHOOP 500, expired token, D1 error) | Free-tier edge limits | Notification preferences |
+| **7 · Production readiness** (~3–5 days) | Security review, restore drill, mobile QA, docs (SETUP, onboarding, maintenance), cost verification | All | Checklist complete; restore from backup into a fresh DB passes; $0 billing confirmed | Security tests, restore test | — | Go-live |
+
+**First real-world milestone:** run the *baseline-calibration* phase (per Q1) in Phases 2–3 using the CSV + manual paths, so useful coaching starts before every integration is finished.
+
+**Calendar fit:** Phases 2–5 before the Korea trip (Feb 8–17, 2027) gives travel mode its first live test. Wedding prep (May 2027) is the main fat-loss window if Q1 clears it.

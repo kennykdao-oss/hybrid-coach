@@ -1,0 +1,251 @@
+import { Hono } from "hono";
+import { z } from "zod";
+import * as A from "./analytics";
+import { isIsoDate } from "./analytics/dates";
+import { kgToLb, lbToKg } from "./units";
+import { nowIso, ulid } from "./util";
+
+export type Env = { DB: D1Database; TZ_DEFAULT?: string };
+const PRIORITY: Record<string, number> = { manual: 100, apple_health: 60, workbook: 40, cronometer_csv: 30 };
+const NUT_NUMERIC = ["kcal", "protein_g", "carbs_g", "fat_g", "fiber_g", "water_ml", "sat_fat_g", "sodium_mg", "alcohol_g"];
+
+export const api = new Hono<{ Bindings: Env }>();
+
+const bad = (c: any, msg: string, status = 400) => c.json({ error: msg }, status);
+const today = (env: Env) => A.localDate(new Date(), env.TZ_DEFAULT ?? "America/New_York");
+const rng = (c: any, maxDays = 400) => {
+  const to = c.req.query("to") ?? today(c.env), from = c.req.query("from") ?? A.addDays(to, -89);
+  if (!isIsoDate(from) || !isIsoDate(to) || from > to) return null;
+  if (A.diffDays(from, to) > maxDays) return null;
+  return { from, to };
+};
+
+// ---------------- data loaders ----------------
+async function effectiveWeights(db: D1Database, from: string, to: string) {
+  const rows = (await db.prepare("SELECT local_date, kg, source_id FROM weight_measurement WHERE status='ok' AND local_date BETWEEN ? AND ?")
+    .bind(from, to).all<any>()).results;
+  const best = new Map<string, any>();
+  for (const r of rows) { const b = best.get(r.local_date); if (!b || (PRIORITY[r.source_id] ?? 0) > (PRIORITY[b.source_id] ?? 0)) best.set(r.local_date, r); }
+  return [...best.values()].sort((a, b) => a.local_date.localeCompare(b.local_date)).map(r => ({ date: r.local_date as string, kg: r.kg as number, source: r.source_id as string }));
+}
+export async function loadTargetVersions(db: D1Database): Promise<A.TargetVersion[]> {
+  const rows = (await db.prepare(`SELECT v.id, v.effective_from, v.effective_to, d.day_type, d.protein_g, d.carbs_g, d.fat_g, d.fiber_g, d.water_ml
+    FROM target_version v JOIN target_daytype d ON d.target_version_id = v.id ORDER BY v.effective_from`).all<any>()).results;
+  const m = new Map<string, A.TargetVersion>();
+  for (const r of rows) {
+    const v: A.TargetVersion = m.get(r.id) ?? { id: r.id, effective_from: r.effective_from, effective_to: r.effective_to, byType: {} };
+    v.byType[r.day_type as "all"] = { protein_g: r.protein_g, carbs_g: r.carbs_g, fat_g: r.fat_g, fiber_g: r.fiber_g, water_ml: r.water_ml };
+    m.set(r.id, v);
+  }
+  return [...m.values()];
+}
+async function planOn(db: D1Database, date: string): Promise<A.PlanDay[]> {
+  return (await db.prepare(`SELECT weekday, day_type FROM training_plan WHERE effective_from = (SELECT MAX(effective_from) FROM training_plan WHERE effective_from <= ?)`)
+    .bind(date).all<A.PlanDay>()).results;
+}
+async function goalKg(db: D1Database) {
+  const g = await db.prepare("SELECT target_value, unit FROM goal WHERE id='goal_goal_weight'").first<any>();
+  return g ? (g.unit === "lb" ? lbToKg(g.target_value) : g.target_value) : null;
+}
+async function currentPhase(db: D1Database, date: string) {
+  return (await db.prepare("SELECT kind, label, start_date FROM nutrition_phase WHERE start_date <= ? AND (end_date IS NULL OR end_date >= ?) ORDER BY start_date DESC LIMIT 1")
+    .bind(date, date).first<any>()) ?? null;
+}
+
+// ---------------- weight ----------------
+const WeightIn = z.object({ value: z.number().positive(), unit: z.enum(["lb", "kg"]).default("lb"), local_date: z.string().refine(isIsoDate).optional(),
+  fasted: z.boolean().default(true), note: z.string().max(200).optional() });
+
+api.post("/weight", async c => {
+  const p = WeightIn.safeParse(await c.req.json().catch(() => null)); if (!p.success) return bad(c, "Send {value, unit?: 'lb'|'kg', local_date?: 'YYYY-MM-DD'}.");
+  const kg = p.data.unit === "lb" ? lbToKg(p.data.value) : p.data.value;
+  if (kg < 30 || kg > 250) return bad(c, "Weight must be between 66 and 550 lb.");
+  const date = p.data.local_date ?? today(c.env), db = c.env.DB, now = nowIso();
+  if (date > today(c.env)) return bad(c, "Date can't be in the future.");
+  const ex = await db.prepare("SELECT id, kg FROM weight_measurement WHERE local_date=? AND source_id='manual'").bind(date).first<any>();
+  if (ex) {
+    await db.batch([
+      db.prepare("UPDATE weight_measurement SET kg=?, status='ok', updated_at=? WHERE id=?").bind(kg, now, ex.id),
+      db.prepare("INSERT INTO correction (id, table_name, row_key, field, old_value, new_value, reason, actor, created_at) VALUES (?,?,?,?,?,?,?,?,?)")
+        .bind(ulid(), "weight_measurement", ex.id, "kg", String(ex.kg), String(kg), p.data.note ?? "manual correction", "owner", now)]);
+    return c.json({ status: "corrected", local_date: date, lb: A.round(kgToLb(kg)), previous_lb: A.round(kgToLb(ex.kg)) });
+  }
+  await db.prepare(`INSERT INTO weight_measurement (id, local_date, measured_at, kg, fasted, source_id, status, created_at, updated_at) VALUES (?,?,?,?,?,'manual','ok',?,?)`)
+    .bind(ulid(), date, now, kg, p.data.fasted ? 1 : 0, now, now).run();
+  return c.json({ status: "saved", local_date: date, lb: A.round(kgToLb(kg)) }, 201);
+});
+
+api.get("/weight", async c => {
+  const r = rng(c, 4000); if (!r) return bad(c, "Use ?from=YYYY-MM-DD&to=YYYY-MM-DD (from ≤ to).");
+  const w = await effectiveWeights(c.env.DB, A.addDays(r.from, -6), r.to);
+  const roll = A.rollingAverage(w, r.from, r.to);
+  const byDate = new Map(w.map(x => [x.date, x]));
+  return c.json({ unit: "lb", days: roll.map(d => ({ date: d.date, lb: byDate.has(d.date) ? A.round(kgToLb(byDate.get(d.date)!.kg)) : null,
+    source: byDate.get(d.date)?.source ?? null, avg7_lb: d.avg == null ? null : A.round(kgToLb(d.avg)), n7: d.n })) });
+});
+
+// ---------------- daily summary (targets, day types, adherence, coverage) ----------------
+api.get("/summary", async c => {
+  const r = rng(c); if (!r) return bad(c, "Use ?from&to, at most 400 days.");
+  const db = c.env.DB, dates = A.dateRange(r.from, r.to);
+  const [versions, plan, nut, overrides] = await Promise.all([
+    loadTargetVersions(db), planOn(db, r.to),
+    db.prepare("SELECT * FROM nutrition_day WHERE local_date BETWEEN ? AND ?").bind(r.from, r.to).all<any>(),
+    db.prepare("SELECT local_date, day_type FROM day_override WHERE local_date BETWEEN ? AND ?").bind(r.from, r.to).all<any>()]);
+  const nutMap = new Map(nut.results.map((n: any) => [n.local_date, n]));
+  const ov = new Map(overrides.results.map((o: any) => [o.local_date, o.day_type]));
+  const days = dates.map(date => {
+    const dayType = A.dayTypeFor(date, plan, ov.get(date));
+    const t = A.targetFor(versions, date, dayType), n = nutMap.get(date);
+    const counted = n && A.COUNTED.has(n.completeness);
+    return { date, day_type: dayType, target: t, intake: n ? Object.fromEntries(["completeness", "primary_source_id", ...NUT_NUMERIC].map(k => [k, n[k]])) : null,
+      scores: counted && t?.kcal && n.kcal != null ? { kcal: A.kcalScore(n.kcal, t.kcal), protein: t.protein_g && n.protein_g != null ? A.proteinScore(n.protein_g, t.protein_g) : null } : null };
+  });
+  const cov = A.coverage(dates, new Map(nut.results.map((n: any) => [n.local_date, { date: n.local_date, kcal: n.kcal, completeness: n.completeness }])));
+  const bias = A.weekendBias(dates, new Map(nut.results.map((n: any) => [n.local_date, { date: n.local_date, kcal: n.kcal, completeness: n.completeness }])));
+  const countedDays = days.filter(d => d.scores);
+  const avg = (k: string) => { const v = days.filter(d => d.intake && A.COUNTED.has(d.intake.completeness) && d.intake[k] != null).map(d => d.intake![k] as number); return A.mean(v); };
+  return c.json({ from: r.from, to: r.to, coverage: cov, weekend_bias: bias,
+    averages_counted_days: Object.fromEntries(NUT_NUMERIC.map(k => [k, avg(k)])),
+    adherence: { kcal: A.mean(countedDays.map(d => d.scores!.kcal)), protein: A.mean(countedDays.filter(d => d.scores!.protein != null).map(d => d.scores!.protein!)),
+      definition: "Mean over counted days of each day's score against that day's target (see analytics/adherence.ts)." },
+    days });
+});
+
+api.get("/forecast", async c => {
+  const db = c.env.DB, t = today(c.env), g = await goalKg(db), ph = await currentPhase(db, t);
+  if (g == null) return c.json({ status: "no_goal" });
+  const w = await effectiveWeights(db, A.addDays(t, -30), t);
+  const f = A.forecastGoal({ weights: w, today: t, goalKg: g, phase: ph?.kind ?? "unknown" });
+  if (f.status !== "ok") return c.json(f);
+  const d = (n: number | null) => (n == null ? null : A.addDays(t, Math.round(n)));
+  return c.json({ status: "ok", trend_lb: A.round(kgToLb(f.trendKg)), rate_lb_per_week: A.round(kgToLb(f.ratePerWeekKg), 2),
+    range_lb_per_week: [A.round(kgToLb(f.rateLoKg), 2), A.round(kgToLb(f.rateHiKg), 2)], weigh_ins: f.n,
+    goal_date_likely: d(f.daysMid), goal_date_range: [d(f.daysFast), d(f.daysSlow)],
+    note: "Informational only. Assumes the current pace continues; never used to set targets." });
+});
+
+api.get("/maintenance", async c => {
+  const r = rng(c, 120); if (!r) return bad(c, "Use ?from&to, at most 120 days.");
+  const db = c.env.DB, dates = A.dateRange(r.from, r.to);
+  const [nut, w, prof] = await Promise.all([db.prepare("SELECT local_date, kcal, completeness FROM nutrition_day WHERE local_date BETWEEN ? AND ?").bind(r.from, r.to).all<any>(),
+    effectiveWeights(db, A.addDays(r.from, -6), r.to), db.prepare("SELECT * FROM user_profile WHERE id='owner'").first<any>()]);
+  const m = new Map(nut.results.map((n: any) => [n.local_date, { date: n.local_date, kcal: n.kcal, completeness: n.completeness }]));
+  const cov = A.coverage(dates, m), bias = A.weekendBias(dates, m);
+  const roll = A.rollingAverage(w, r.from, r.to).filter(x => x.avg != null);
+  if (!prof?.height_cm || !prof?.birth_date || roll.length < 2) return c.json({ status: "insufficient_data", reason: "Needs profile (height, birth date) and weigh-ins at both ends of the window." });
+  const age = A.diffDays(prof.birth_date, r.to) / 365.25;
+  const bmr = A.bmrMifflin(roll[roll.length - 1]!.avg!, prof.height_cm, age, prof.sex ?? "male");
+  const est = A.estimateMaintenance({ intakeKcal: nut.results.filter((n: any) => A.COUNTED.has(n.completeness) && n.kcal != null).map((n: any) => n.kcal),
+    days: dates.length, trendStartKg: roll[0]!.avg!, trendEndKg: roll[roll.length - 1]!.avg!, coveragePct: cov.counted / cov.days, weekendBiased: bias.biased, bmrKcal: bmr });
+  return c.json({ window: r, coverage: { counted: cov.counted, days: cov.days, weekend_missing_rate: bias.weekendMissingRate }, bmr_kcal: Math.round(bmr), ...est });
+});
+
+// ---------------- goal, targets, plan ----------------
+api.get("/goal", async c => c.json({ goal_weight_lb: await goalKg(c.env.DB).then(k => (k == null ? null : A.round(kgToLb(k)))) }));
+api.put("/goal", async c => {
+  const p = z.object({ goal_weight_lb: z.number().min(90).max(400) }).safeParse(await c.req.json().catch(() => null));
+  if (!p.success) return bad(c, "Send {goal_weight_lb: number}.");
+  const now = nowIso();
+  await c.env.DB.prepare(`INSERT INTO goal (id, kind, target_value, unit, created_at, updated_at) VALUES ('goal_goal_weight','goal_weight',?,'lb',?,?)
+    ON CONFLICT (id) DO UPDATE SET target_value=excluded.target_value, unit='lb', updated_at=excluded.updated_at`).bind(p.data.goal_weight_lb, now, now).run();
+  return c.json({ goal_weight_lb: p.data.goal_weight_lb });
+});
+
+api.get("/targets", async c => {
+  const v = await loadTargetVersions(c.env.DB), t = today(c.env);
+  return c.json({ current: A.versionOn(v, t), history: v.slice().reverse() });
+});
+const MacroIn = z.object({ protein_g: z.number().min(0).max(400), carbs_g: z.number().min(0).max(900), fat_g: z.number().min(0).max(300),
+  fiber_g: z.number().min(0).max(100).optional(), water_ml: z.number().min(0).max(8000).optional() });
+// Manual target versions (owner only). AI-originated changes will go through proposals + passkey approval (Phase 5).
+api.post("/targets", async c => {
+  const p = z.object({ effective_from: z.string().refine(isIsoDate), training: MacroIn, rest: MacroIn, note: z.string().max(300).optional() })
+    .safeParse(await c.req.json().catch(() => null));
+  if (!p.success) return bad(c, "Send {effective_from, training:{protein_g,carbs_g,fat_g,fiber_g?,water_ml?}, rest:{...}}.");
+  const db = c.env.DB, now = nowIso(), id = ulid(), d = p.data;
+  if (d.effective_from < today(c.env)) return bad(c, "New targets can't start in the past; past adherence stays tied to the targets that applied then.");
+  await db.batch([
+    db.prepare("UPDATE target_version SET effective_to=? WHERE effective_to IS NULL AND effective_from < ?").bind(d.effective_from, d.effective_from),
+    db.prepare("INSERT INTO target_version (id, effective_from, origin, note, created_at, updated_at) VALUES (?,?, 'manual', ?, ?, ?)").bind(id, d.effective_from, d.note ?? null, now, now),
+    ...(["training", "rest"] as const).map(k => db.prepare("INSERT INTO target_daytype (target_version_id, day_type, protein_g, carbs_g, fat_g, fiber_g, water_ml) VALUES (?,?,?,?,?,?,?)")
+      .bind(id, k, d[k].protein_g, d[k].carbs_g, d[k].fat_g, d[k].fiber_g ?? null, d[k].water_ml ?? null))]);
+  return c.json({ id, effective_from: d.effective_from }, 201);
+});
+
+api.get("/training-plan", async c => c.json({ days: await planOn(c.env.DB, c.req.query("date") ?? today(c.env)) }));
+api.put("/training-plan", async c => {
+  const p = z.object({ effective_from: z.string().refine(isIsoDate), days: z.array(z.object({ weekday: z.number().int().min(0).max(6), planned: z.string().max(80),
+    day_type: z.enum(["training", "rest"]), optional: z.boolean().default(false) })).length(7) }).safeParse(await c.req.json().catch(() => null));
+  if (!p.success || new Set(p.data.days.map(d => d.weekday)).size !== 7) return bad(c, "Send 7 days (weekday 0–6) with planned and day_type.");
+  const db = c.env.DB;
+  await db.batch(p.data.days.map(d => db.prepare(`INSERT INTO training_plan (effective_from, weekday, planned, day_type, optional) VALUES (?,?,?,?,?)
+    ON CONFLICT (effective_from, weekday) DO UPDATE SET planned=excluded.planned, day_type=excluded.day_type, optional=excluded.optional`)
+    .bind(p.data.effective_from, d.weekday, d.planned, d.day_type, d.optional ? 1 : 0)));
+  return c.json({ ok: true });
+});
+api.put("/day-override/:date", async c => {
+  const date = c.req.param("date"), p = z.object({ day_type: z.enum(["training", "rest"]), reason: z.string().max(200).optional() }).safeParse(await c.req.json().catch(() => null));
+  if (!isIsoDate(date) || !p.success) return bad(c, "Send {day_type: 'training'|'rest'}.");
+  await c.env.DB.prepare(`INSERT INTO day_override (local_date, day_type, reason, created_at) VALUES (?,?,?,?) ON CONFLICT (local_date) DO UPDATE SET day_type=excluded.day_type, reason=excluded.reason`)
+    .bind(date, p.data.day_type, p.data.reason ?? null, nowIso()).run();
+  return c.json({ ok: true });
+});
+
+// ---------------- import review ----------------
+api.get("/issues", async c => {
+  const st = c.req.query("status") ?? "open";
+  const rows = (await c.env.DB.prepare("SELECT * FROM import_issue WHERE status = ? ORDER BY local_date LIMIT 500").bind(st).all()).results;
+  return c.json({ issues: rows });
+});
+api.get("/import-jobs", async c => c.json({ jobs: (await c.env.DB.prepare("SELECT id, source_id, file_name, file_sha256, started_at, finished_at, status FROM import_job ORDER BY started_at DESC LIMIT 50").all()).results }));
+
+api.post("/issues/:id", async c => {
+  const p = z.object({ action: z.enum(["accept", "keep", "exclude"]) }).safeParse(await c.req.json().catch(() => null));
+  if (!p.success) return bad(c, "Send {action: 'accept'|'keep'|'exclude'}.");
+  const db = c.env.DB, now = nowIso();
+  const is = await db.prepare("SELECT * FROM import_issue WHERE id=?").bind(c.req.param("id")).first<any>();
+  if (!is) return bad(c, "Issue not found.", 404);
+  if (is.status !== "open") return bad(c, "Issue already resolved.", 409);
+  const S: D1PreparedStatement[] = [];
+  const corr = (table: string, key: string, field: string, o: unknown, n: unknown) => S.push(db.prepare("INSERT INTO correction (id, table_name, row_key, field, old_value, new_value, reason, actor, created_at) VALUES (?,?,?,?,?,?,?,?,?)")
+    .bind(ulid(), table, key, field, o == null ? null : String(o), n == null ? null : String(n), `import review: ${p.data.action} (${is.issue})`, "owner", now));
+  const a = p.data.action;
+  if (is.field === "weight") {
+    const w = await db.prepare("SELECT * FROM weight_measurement WHERE local_date=? AND source_id=?").bind(is.local_date, is.source_id).first<any>();
+    if (w) {
+      if (a === "accept" && is.proposed_value && !isNaN(+is.proposed_value)) { const kg = lbToKg(+is.proposed_value); corr("weight_measurement", w.id, "kg", w.kg, kg); S.push(db.prepare("UPDATE weight_measurement SET kg=?, status='ok', updated_at=? WHERE id=?").bind(kg, now, w.id)); }
+      else { const st = a === "exclude" ? "excluded" : "ok"; corr("weight_measurement", w.id, "status", w.status, st); S.push(db.prepare("UPDATE weight_measurement SET status=?, updated_at=? WHERE id=?").bind(st, now, w.id)); }
+    }
+  } else if (is.local_date) {
+    const n = await db.prepare("SELECT * FROM nutrition_day WHERE local_date=?").bind(is.local_date).first<any>();
+    if (n) {
+      let set: Record<string, unknown> = {};
+      if (is.issue === "conflict") {
+        if (a === "accept" && is.proposed_value) { const pv = JSON.parse(is.proposed_value); set = { ...Object.fromEntries(NUT_NUMERIC.map(k => [k, pv[k] ?? null])), completeness: pv.completeness, primary_source_id: pv.source }; }
+        if (a === "exclude") set = { completeness: "partial" };
+      } else if (is.issue === "partial_day") {
+        set = { completeness: a === "keep" ? "complete" : "partial" };
+      } else if (NUT_NUMERIC.includes(is.field)) {
+        if (a === "accept" && is.proposed_value != null && !isNaN(+is.proposed_value)) set = { [is.field]: +is.proposed_value, completeness: "corrected" };
+        else if (a === "keep") set = { completeness: n.completeness === "needs_review" ? "complete" : n.completeness };
+        else set = { completeness: "partial" };
+      }
+      for (const [k, v] of Object.entries(set)) if (n[k] !== v) corr("nutrition_day", is.local_date, k, n[k], v);
+      if (Object.keys(set).length) S.push(db.prepare(`UPDATE nutrition_day SET ${Object.keys(set).map(k => k + "=?").join(",")}, updated_at=? WHERE local_date=?`).bind(...Object.values(set), now, is.local_date));
+    }
+  }
+  S.push(db.prepare("UPDATE import_issue SET status=?, resolved_at=? WHERE id=?").bind(a === "accept" ? "accepted" : a === "keep" ? "kept" : "excluded", now, is.id));
+  await db.batch(S);
+  return c.json({ ok: true, status: a });
+});
+
+// ---------------- export ----------------
+const EXPORT_TABLES = ["user_profile", "preference", "goal", "nutrition_phase", "target_version", "target_daytype", "training_plan", "data_source", "import_job",
+  "import_issue", "weight_measurement", "nutrition_day", "daily_metric", "day_override", "correction", "coaching_note", "context_item", "sync_run", "raw_record"];
+api.get("/export", async c => {
+  const out: Record<string, unknown[]> = {};
+  for (const t of EXPORT_TABLES) out[t] = (await c.env.DB.prepare(`SELECT * FROM ${t}`).all()).results;
+  c.header("Content-Disposition", `attachment; filename="hybrid-export-${today(c.env)}.json"`);
+  return c.json({ exported_at: nowIso(), schema_version: 1, tables: out });
+});

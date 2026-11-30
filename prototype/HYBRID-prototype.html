@@ -1,0 +1,971 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>[hidden]{display:none!important}body{margin:0}</style>
+<title>HYBRID Prototype</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: "Logbook" — a training diary, not a card dashboard. Sections are separated by ruled lines instead of boxes;
+   numbers set in mono; one teal accent. Home screen leads with the coach's note ("Coach's Note" direction).
+   Sidebar on desktop; container queries give a single column + bottom tab bar on a phone. Light, with a matching dark mode. */
+:root{
+  --bg:#EEF1EE; --surface:#FFFFFF; --surface-2:#E3E8E4; --line:#CDD4CE; --line-2:#B9C2BB; --ink:#1A1F1C;
+  --fg:#1A1F1C; --muted:#4D5751; --faint:#646E68;
+  --accent:#0F766E; --accent-ink:#FFFFFF; --accent-soft:rgba(15,118,110,.10);
+  --good:#2F7D4F; --warn:#9A6100; --bad:#B3261E; --good-soft:rgba(47,125,79,.10); --warn-soft:rgba(154,97,0,.10); --bad-soft:rgba(179,38,30,.09);
+  --protein:#2F5BB7; --carbs:#7A4FC9; --fat:#C2541E; --fiber:#2F7D4F; --water:#1D7FA8; --hrv:#2F5BB7;
+  --band:rgba(15,118,110,.12); --grid:#DCE2DD; --shadow:0 10px 30px rgba(20,30,25,.16); --hl:#CFE5E1; --hl-warn:#F4DFC0;
+  --f-display:"Inter Tight",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-body:"Inter Tight",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --r:12px; --r-sm:8px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#111513; --surface:#1A1F1C; --surface-2:#222925; --line:#2C3530; --line-2:#3A453F; --ink:#E6EBE7;
+  --fg:#E6EBE7; --muted:#9AA59E; --faint:#7F8A83;
+  --accent:#3FB8A9; --accent-ink:#06201D; --accent-soft:rgba(63,184,169,.14);
+  --good:#4CC27E; --warn:#E0B04A; --bad:#F07167; --good-soft:rgba(76,194,126,.14); --warn-soft:rgba(224,176,74,.14); --bad-soft:rgba(240,113,103,.14);
+  --protein:#7FA8F5; --carbs:#B79BF0; --fat:#F29B78; --fiber:#4CC27E; --water:#5DB8E0; --hrv:#7FA8F5;
+  --band:rgba(63,184,169,.16); --grid:#222925; --shadow:0 10px 40px rgba(0,0,0,.5); --hl:rgba(63,184,169,.24); --hl-warn:rgba(224,176,74,.24); color-scheme:dark; } }
+:root[data-theme="dark"]{
+  --bg:#111513; --surface:#1A1F1C; --surface-2:#222925; --line:#2C3530; --line-2:#3A453F; --ink:#E6EBE7;
+  --fg:#E6EBE7; --muted:#9AA59E; --faint:#7F8A83;
+  --accent:#3FB8A9; --accent-ink:#06201D; --accent-soft:rgba(63,184,169,.14);
+  --good:#4CC27E; --warn:#E0B04A; --bad:#F07167; --good-soft:rgba(76,194,126,.14); --warn-soft:rgba(224,176,74,.14); --bad-soft:rgba(240,113,103,.14);
+  --protein:#7FA8F5; --carbs:#B79BF0; --fat:#F29B78; --fiber:#4CC27E; --water:#5DB8E0; --hrv:#7FA8F5;
+  --band:rgba(63,184,169,.16); --grid:#222925; --shadow:0 10px 40px rgba(0,0,0,.5); --hl:rgba(63,184,169,.24); --hl-warn:rgba(224,176,74,.24); color-scheme:dark; }
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.num,.tab{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+
+/* ---------- prototype chrome ---------- */
+.topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:31;background:var(--bg)}
+.proto-note{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted)}
+.proto-note b{font-family:var(--f-mono);font-weight:500;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);border:1px solid var(--accent);padding:2px 7px;border-radius:999px}
+.seg{display:inline-flex;background:var(--surface-2);border:1px solid var(--line);border-radius:999px;padding:3px}
+.seg button{border:0;background:transparent;padding:5px 12px;border-radius:999px;font-size:12.5px;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+
+.stage{padding-block:0}
+.stage.phone{padding:28px 16px 48px;display:flex;justify-content:center}
+.frame{container-type:inline-size;container-name:app;position:relative}
+.stage.phone .frame{width:390px;max-width:100%;height:812px;border-radius:46px;border:10px solid #000;box-shadow:0 0 0 1px var(--line-2),var(--shadow);overflow:hidden;transform:translateZ(0);background:var(--bg)}
+.stage.phone .app{height:100%;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.stage.phone .island{display:block}
+.island{display:none;position:absolute;top:10px;left:50%;transform:translateX(-50%);width:110px;height:30px;background:#000;border-radius:20px;z-index:60}
+.stage.phone .shell{padding-top:44px}
+
+/* ---------- app shell ---------- */
+.app{min-height:calc(100vh - 56px);display:flex;flex-direction:column}
+.shell{display:grid;grid-template-columns:236px minmax(0,1fr);flex:1}
+.side{position:sticky;top:58px;align-self:start;height:calc(100vh - 58px);padding:22px 14px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px}
+.brand{display:flex;align-items:baseline;gap:8px;padding:0 10px 18px}
+.brand .wm{font-family:var(--f-display);font-weight:700;font-size:26px;letter-spacing:.02em}
+.brand .wm i{font-style:normal;color:var(--accent)}
+.brand small{display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
+.navbtn{display:flex;gap:12px;align-items:center;width:100%;text-align:left;border:0;background:transparent;color:var(--muted);padding:10px 12px;border-radius:10px;font-weight:500}
+.navbtn svg{width:18px;height:18px;flex:none}
+.navbtn:hover{background:var(--surface-2);color:var(--fg)}
+.navbtn[aria-current="page"]{background:var(--surface-2);color:var(--fg);box-shadow:inset 3px 0 0 var(--accent)}
+.navbtn .badge{margin-left:auto}
+.side .spacer{flex:1}
+.sidefoot{font-size:12px;color:var(--muted);padding:12px;border:1px solid var(--line);border-radius:12px;display:grid;gap:6px}
+main{min-width:0;padding:26px max(16px,env(safe-area-inset-right,0px)) 110px max(28px,env(safe-area-inset-left,0px));max-width:1280px}
+.tabs{display:none}
+
+.pagehead{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:flex-end;justify-content:space-between;margin-bottom:18px}
+.pagehead h1{font-family:var(--f-display);font-weight:700;font-size:36px;letter-spacing:-.025em;margin:0;line-height:1;text-wrap:balance}
+.eyebrow{font-family:var(--f-mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.sub{color:var(--muted);font-size:13px}
+
+.grid{display:grid;gap:30px 28px;grid-template-columns:repeat(12,minmax(0,1fr))}
+.c12{grid-column:span 12}.c8{grid-column:span 8}.c7{grid-column:span 7}.c6{grid-column:span 6}.c5{grid-column:span 5}.c4{grid-column:span 4}.c3{grid-column:span 3}
+.card{background:transparent;border:0;border-top:2px solid var(--ink);border-radius:0;padding:12px 0 6px;min-width:0}
+.card h2{font-family:var(--f-mono);font-size:11.5px;font-weight:500;margin:0;letter-spacing:.1em;text-transform:uppercase}
+.card .ch{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap}
+.card .ch .sub{font-size:12px}
+.flat{background:transparent;border-top:1px dashed var(--line-2)}
+.big{font-family:var(--f-display);font-weight:700;font-size:42px;line-height:.95;letter-spacing:-.025em}
+.mid{font-family:var(--f-display);font-weight:600;font-size:28px;line-height:1}
+.unit{font-family:var(--f-body);font-size:13px;color:var(--muted);font-weight:500;margin-left:3px;letter-spacing:0}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
+.kpi{padding:2px 16px;border-left:1px solid var(--line);min-width:0}
+.kpi:first-child{border-left:0;padding-left:0}
+.kpi .lab{font-size:11.5px;color:var(--muted);margin-bottom:6px;display:flex;gap:6px;align-items:center}
+.delta{font-size:12px;font-weight:500}
+.up{color:var(--bad)}.down{color:var(--good)}.flatd{color:var(--muted)}
+
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:500;border:1px solid var(--line-2);color:var(--muted);white-space:nowrap}
+.pill.accent{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 50%,transparent);background:var(--accent-soft)}
+.pill.good{color:var(--good);border-color:color-mix(in srgb,var(--good) 45%,transparent);background:var(--good-soft)}
+.pill.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent);background:var(--warn-soft)}
+.pill.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent);background:var(--bad-soft)}
+.dot{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block;flex:none}
+.badge{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:var(--accent-ink);font-size:11px;font-weight:600;display:inline-flex;align-items:center;justify-content:center}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--line-2);background:var(--surface-2);color:var(--fg);padding:8px 14px;border-radius:10px;font-weight:500;font-size:13px}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.good{background:var(--good);border-color:var(--good);color:#04140b}
+.btn.ghost{background:transparent}
+.btn.danger{color:var(--bad)}
+.btn.sm{padding:5px 10px;font-size:12px;border-radius:8px}
+.btn svg{width:15px;height:15px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.between{justify-content:space-between}
+.stack{display:grid;gap:10px}
+.muted{color:var(--muted)}.faint{color:var(--faint)}
+.mono{font-family:var(--f-mono);font-size:12px}
+.small{font-size:12px}
+hr.sep{border:0;border-top:1px solid var(--line);margin:12px 0}
+
+.bar{height:8px;border-radius:5px;background:var(--surface-2);overflow:hidden;position:relative}
+.bar > span{position:absolute;inset:0 auto 0 0;border-radius:5px}
+.bar .tick{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--fg);opacity:.7}
+.macro{display:grid;grid-template-columns:88px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0}
+.macro .nm{font-size:12.5px;display:flex;gap:7px;align-items:center}
+.macro .vals{font-size:12.5px;text-align:right;white-space:nowrap}
+.macro .vals b{font-weight:600}
+
+.chart{width:100%;position:relative}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart text{font-family:var(--f-mono);font-size:10.5px;fill:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11.5px;color:var(--muted);margin-top:8px}
+.legend i{display:inline-block;width:12px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.legend i.dash{background:repeating-linear-gradient(90deg,var(--accent) 0 4px,transparent 4px 7px)}
+
+.tablewrap{overflow-x:auto;margin:0 -4px}
+table.t{width:100%;border-collapse:collapse;font-size:12.5px;min-width:560px}
+.t th{font-weight:500;color:var(--muted);text-align:right;padding:7px 8px;border-bottom:1px solid var(--line);font-size:11.5px;white-space:nowrap}
+.t td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.t th:first-child,.t td:first-child{text-align:left}
+.t tr.sum td{font-weight:600;border-bottom:0}
+.cell-miss{color:var(--faint)}
+
+.list{display:grid}
+.li{display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line)}
+.li:last-child{border-bottom:0}
+.li .grow{flex:1;min-width:0}
+.check{width:20px;height:20px;border-radius:6px;border:1.5px solid var(--line-2);display:inline-flex;align-items:center;justify-content:center;flex:none;background:transparent;padding:0;margin-top:1px}
+.check[aria-checked="true"]{background:var(--good);border-color:var(--good);color:#04140b}
+.check svg{width:13px;height:13px}
+
+.ring{position:relative;width:112px;height:112px;flex:none}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring .v{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+.ring .v b{font-family:var(--f-display);font-size:34px;font-weight:600;line-height:1}
+.ring .v span{display:block;font-size:10.5px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+
+.insight{border-left:3px solid var(--accent);padding:2px 0 2px 14px}
+.insight p{margin:0 0 6px}
+details.x{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+details.x summary{cursor:pointer;color:var(--muted);font-size:12.5px;list-style:none;display:flex;align-items:center;gap:6px}
+details.x summary::before{content:"+";font-family:var(--f-mono);width:14px}
+details.x[open] summary::before{content:"–"}
+details.x .body{padding-top:10px;font-size:13px;color:var(--muted)}
+
+.weekgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.wd{border:1px solid var(--line);border-radius:10px;padding:8px 6px;text-align:center;font-size:11.5px;min-width:0}
+.wd b{display:block;font-family:var(--f-display);font-size:18px;font-weight:600}
+.wd.train{border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+.wd.done{background:var(--accent-soft)}
+.wd.miss{border-style:dashed}
+.wd .lbl{display:block;color:var(--muted);font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* chat (session demo) */
+.chat{display:grid;gap:12px;max-height:620px;overflow-y:auto;padding:4px 4px 4px 0}
+.msg{max-width:88%;padding:11px 14px;border-radius:14px;font-size:13.5px;line-height:1.5}
+.msg p{margin:0 0 8px}.msg p:last-child{margin:0}
+.msg ul,.msg ol{margin:4px 0 8px;padding-left:18px}
+.msg.ai{background:var(--surface-2);border:1px solid var(--line);border-top-left-radius:4px}
+.msg.me{background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);justify-self:end;border-top-right-radius:4px}
+.msg.tool{max-width:100%;font-family:var(--f-mono);font-size:11.5px;color:var(--muted);background:transparent;border:1px dashed var(--line-2);padding:7px 10px}
+.msg .who{font-size:11px;color:var(--muted);margin-bottom:4px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+
+/* proposal */
+.diff{display:grid;grid-template-columns:auto repeat(2,minmax(0,1fr));gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:12.5px}
+.diff > div{padding:8px 10px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.diff .h{color:var(--muted);font-size:11.5px;background:var(--surface-2)}
+.diff .chg{color:var(--accent);font-weight:600}
+.safety{display:flex;flex-wrap:wrap;gap:6px}
+
+/* forms */
+.field{display:grid;gap:5px}
+.field label{font-size:12px;color:var(--muted)}
+.inp{background:var(--surface-2);border:1px solid var(--line-2);border-radius:9px;padding:8px 10px;min-width:0;width:100%}
+.inp:focus{outline:2px solid var(--accent);outline-offset:0}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line-2);border-radius:999px;padding:4px 6px 4px 11px;font-size:12.5px}
+.chip button{border:0;background:transparent;color:var(--faint);width:20px;height:20px;border-radius:50%;padding:0}
+.chip button:hover{color:var(--bad)}
+
+/* overlays */
+.fab{position:fixed;right:max(22px,calc(env(safe-area-inset-right,0px) + 16px));bottom:calc(env(safe-area-inset-bottom,0px) + 22px);z-index:40;border:0;background:var(--accent);color:var(--accent-ink);height:48px;padding:0 18px 0 14px;border-radius:24px;font-weight:600;display:flex;gap:8px;align-items:center;box-shadow:var(--shadow)}
+.fab svg{width:20px;height:20px}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:70;display:flex;align-items:center;justify-content:center;padding:16px}
+.sheet{width:min(440px,100%);background:var(--surface);border:1px solid var(--line-2);border-radius:20px;padding:20px;box-shadow:var(--shadow);max-height:calc(100% - 32px);overflow-y:auto}
+.sheet h3{margin:0 0 4px;font-family:var(--f-display);font-weight:600;font-size:24px;letter-spacing:.02em}
+.wnum{display:flex;align-items:center;justify-content:center;gap:12px;margin:18px 0 8px}
+.wnum input{width:150px;text-align:center;font-family:var(--f-display);font-size:56px;font-weight:600;background:transparent;border:0;border-bottom:2px solid var(--line-2);padding:0 0 4px}
+.wnum input:focus{outline:0;border-bottom-color:var(--accent)}
+.step{width:44px;height:44px;border-radius:50%;border:1px solid var(--line-2);background:var(--surface-2);font-size:20px}
+.passkey{display:grid;place-items:center;gap:10px;padding:18px 0 6px;text-align:center}
+.passkey .face{width:72px;height:72px;border-radius:20px;border:2px solid var(--accent);display:grid;place-items:center;color:var(--accent)}
+.passkey .face svg{width:40px;height:40px}
+.passkey.ok .face{border-color:var(--good);color:var(--good)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 84px);z-index:80;background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:500;font-size:13px;box-shadow:var(--shadow);max-width:calc(100% - 32px)}
+
+
+/* Home (Coach's Note) + logbook rows */
+.note{font-size:clamp(22px,2.4vw,29px);font-weight:500;line-height:1.36;letter-spacing:-.014em;margin:0;text-wrap:pretty;max-width:40ch}
+.hl{font-family:var(--f-mono);font-size:.76em;font-weight:500;background:var(--hl);padding:.06em .32em;border-radius:4px;white-space:nowrap}
+.hl.w{background:var(--hl-warn)}
+.cta{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;max-width:560px;margin-top:20px;background:var(--ink);color:var(--bg);border:0;border-radius:12px;padding:14px 18px;min-height:56px;text-align:left;font-weight:600;font-size:15px}
+.cta small{display:block;font-weight:400;font-size:12.5px;opacity:.78;margin-top:2px}
+.cta svg{width:20px;height:20px;flex:none}
+.prio{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:10px;align-items:start;padding:11px 0;border-top:1px solid var(--line)}
+.prio:first-of-type{border-top:0}
+.prio .n{font-family:var(--f-mono);color:var(--accent);font-size:15px;line-height:1.3}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.tile{background:var(--surface);border-radius:12px;padding:12px 14px 10px;display:grid;gap:3px;min-width:0}
+.tile .lab{font-size:12px;color:var(--muted)}
+.tile .v{font-family:var(--f-mono);font-size:21px;font-weight:500;letter-spacing:-.02em}
+.tile .s{font-size:11.5px;color:var(--muted)}
+.tile svg{width:100%;height:28px;display:block;margin-top:4px}
+.log{display:grid;grid-template-columns:42px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.log:first-of-type{border-top:0}
+.log .dn{font-size:24px;font-weight:700;line-height:1;letter-spacing:-.02em}
+.log .lwd{font-family:var(--f-mono);font-size:10.5px;color:var(--muted);letter-spacing:.06em}
+.log .lwd.now{color:var(--accent)}
+.log .top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-family:var(--f-mono);font-size:12.5px}
+.tag{background:var(--ink);color:var(--bg);padding:0 6px;border-radius:3px;font-size:10.5px;letter-spacing:.04em}
+.lbar{position:relative;height:7px;background:var(--line);border-radius:4px;margin:8px 0 6px}
+.lbar>span{position:absolute;left:0;top:0;bottom:0;background:var(--ink);border-radius:4px}
+.lbar>span.dash{background:repeating-linear-gradient(90deg,var(--ink) 0 4px,transparent 4px 7px)}
+.lbar>i{position:absolute;top:-4px;width:2px;height:15px;background:var(--accent)}
+.log .cap{font-size:12.5px;color:var(--muted)}
+
+/* ---------- narrow: phone frame or real phone ---------- */
+@container app (max-width: 820px){
+  .shell{grid-template-columns:minmax(0,1fr)}
+  .side{display:none}
+  main{padding:18px 16px 100px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .grid{grid-template-columns:minmax(0,1fr);gap:12px}
+  .grid > *{grid-column:auto!important}
+  .pagehead h1{font-size:30px}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:14px}
+  .kpi:nth-child(3){border-left:0;padding-left:0}
+  .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .note{font-size:23px}
+  .tabs{display:flex;position:sticky;bottom:0;z-index:20;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(12px);border-top:1px solid var(--line);
+    padding:6px max(6px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 8px) max(6px,env(safe-area-inset-left,0px))}
+  .tabs button{flex:1;border:0;background:transparent;color:var(--faint);display:grid;justify-items:center;gap:2px;font-size:10px;padding:5px 0;min-width:0;position:relative}
+  .tabs button svg{width:21px;height:21px}
+  .tabs button[aria-current="page"]{color:var(--accent)}
+  .tabs .badge{position:absolute;top:0;left:calc(50% + 6px);min-width:15px;height:15px;font-size:9.5px}
+  .fab{bottom:calc(env(safe-area-inset-bottom,0px) + 78px);right:16px;height:44px;padding:0 15px 0 12px}
+  .stage.phone .fab{bottom:86px}
+  .msg{max-width:94%}
+  .big{font-size:40px}
+  .scrim{align-items:flex-end;padding:0}
+  .sheet{border-radius:22px 22px 0 0;width:100%;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 24px)}
+}
+@container app (max-width: 420px){
+  .weekgrid{gap:4px}.wd{padding:6px 2px}.wd b{font-size:15px}
+  .ring{width:96px;height:96px}
+}
+</style>
+
+<header class="topbar">
+  <div class="proto-note"><b>Prototype</b><span>Synthetic data · all actions are simulated · "today" is Sun 14 Mar 2027, 19:58 ET</span></div>
+  <div class="row">
+    <div class="seg" role="group" aria-label="Device preview">
+      <button id="dev-desktop" aria-pressed="true">Desktop</button>
+      <button id="dev-phone" aria-pressed="false">iPhone</button>
+    </div>
+  </div>
+</header>
+
+<div class="stage" id="stage">
+  <div class="frame" id="frame">
+    <div class="island"></div>
+    <div class="app" id="app">
+      <div class="shell">
+        <nav class="side" id="side" aria-label="Main"></nav>
+        <main id="main"></main>
+      </div>
+      <nav class="tabs" id="tabs" aria-label="Main"></nav>
+    </div>
+    <button class="fab" id="fab" aria-label="Log weight"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Weight</button>
+    <div id="overlay"></div>
+    <div id="toast"></div>
+  </div>
+</div>
+
+<script>
+/* ============================ synthetic data ============================ */
+const DAY=864e5, START=Date.UTC(2026,11,1), N=104; // Dec 1 2026 .. Mar 14 2027
+const D=i=>new Date(START+i*DAY);
+const iso=i=>D(i).toISOString().slice(0,10);
+const ix=(y,m,d)=>Math.round((Date.UTC(y,m-1,d)-START)/DAY);
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const fmtD=i=>`${WD[D(i).getUTCDay()]} ${D(i).getUTCDate()} ${MON[D(i).getUTCMonth()]}`;
+const fmtS=i=>`${D(i).getUTCDate()} ${MON[D(i).getUTCMonth()]}`;
+const TODAY=N-1;
+function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const R=mulberry(20270314); const gauss=()=>(R()+R()+R()+R()-2)*0.85;
+const r1=x=>Math.round(x*10)/10, r0=Math.round, r5=x=>Math.round(x/5)*5, r10=x=>Math.round(x/10)*10;
+const kcalOf=t=>4*t.p+4*t.c+9*t.f;
+const fmt=n=>n==null?'—':n.toLocaleString('en-US');
+const f1=n=>n==null?'—':(Math.round(n*10)/10).toFixed(1);
+
+const PHASES=[
+  {id:'pre',kind:'Pre-HYBRID',label:'Holiday season (imported)',from:0,to:ix(2027,1,2),cls:'muted'},
+  {id:'cal',kind:'Calibration',label:'Baseline calibration',from:ix(2027,1,3),to:ix(2027,2,7)},
+  {id:'trv',kind:'Travel',label:'South Korea',from:ix(2027,2,8),to:ix(2027,2,20)},
+  {id:'cut',kind:'Cut',label:'Wedding cut',from:ix(2027,2,21),to:null},
+];
+const phaseAt=i=>PHASES.find(p=>i>=p.from&&(p.to==null||i<=p.to));
+let TARGETS=[
+  {v:5,from:ix(2027,1,3),phase:'cal',origin:'Approved proposal',T:{p:175,c:320,f:85,fib:30,w:3000},Rr:{p:175,c:245,f:85,fib:30,w:2600},note:'Calibration: maintenance-oriented, complete logging incl. weekends'},
+  {v:6,from:ix(2027,2,8),phase:'trv',origin:'Approved proposal',T:{p:175,c:320,f:85,fib:30,w:3000},Rr:{p:175,c:245,f:85,fib:30,w:3000},note:'Travel mode: protein + steps focus, same energy targets'},
+  {v:7,from:ix(2027,2,21),phase:'cut',origin:'Approved proposal',T:{p:175,c:270,f:75,fib:35,w:3000},Rr:{p:175,c:195,f:75,fib:35,w:3000},note:'Start cut at ~−400 kcal/day vs calibrated maintenance'},
+];
+const tvAt=i=>{let t=null;for(const v of TARGETS) if(i>=v.from) t=v;return t};
+const PLAN={0:{t:'Rest',type:'rest'},1:{t:'Legs',type:'training'},2:{t:'Bench · upper · light run',type:'training'},3:{t:'Rest',type:'rest'},4:{t:'Upper · accessories · run',type:'training'},5:{t:'Deadlift',type:'training'},6:{t:'Rest · F45 optional',type:'rest',opt:true}};
+
+// weight: piecewise trend + noise
+const KN=[[0,172.6],[ix(2026,12,24),172.9],[ix(2027,1,3),173.3],[ix(2027,1,31),172.4],[ix(2027,2,7),172.2],[ix(2027,2,12),173.7],[ix(2027,2,18),173.5],[ix(2027,2,21),172.7],[ix(2027,2,28),171.9],[ix(2027,3,6),170.7],[ix(2027,3,14),169.2]];
+function trendAt(i){for(let k=1;k<KN.length;k++){if(i<=KN[k][0]){const[a,ya]=KN[k-1],[b,yb]=KN[k];return ya+(yb-ya)*(i-a)/(b-a)}}return KN[KN.length-1][1]}
+const days=[];
+for(let i=0;i<N;i++){
+  const dow=D(i).getUTCDay(), ph=phaseAt(i), tv=tvAt(i), plan=PLAN[dow];
+  const travel=ph.id==='trv'&&i<=ix(2027,2,17);
+  let w=r1(trendAt(i)+gauss()*0.55);
+  if(R()<0.09||(travel&&i!==ix(2027,2,9)&&i!==ix(2027,2,14))) w=null;
+  // training
+  let trained=plan.type==='training'&&!(travel&&R()<0.6)&&R()>0.04;
+  let f45=dow===6&&R()<0.45&&!travel;
+  if(i===ix(2027,3,13)) f45=true;
+  if(i===ix(2027,3,12)) trained=true;
+  const dayType=plan.type==='training'&&trained?'training':'rest';
+  // nutrition
+  let n=null;
+  const tgt=tv?(dayType==='training'?tv.T:tv.Rr):null;
+  if(ph.id==='pre'){ if(R()<0.55){const k=2250+gauss()*300; n={p:r0(150+gauss()*15),c:r0(230+gauss()*35),f:r0(80+gauss()*12),fib:r1(9+gauss()*3),w:r0(1800+gauss()*400),st:'complete'}} }
+  else{
+    const lastWk=i>=ix(2027,3,7);
+    const cMul=dayType==='training'&&lastWk?0.93:0.97;
+    n={p:r0(tgt.p*(1.02+gauss()*0.06)),c:r0(tgt.c*(cMul+gauss()*0.11)),f:r0(tgt.f*(0.98+gauss()*0.12)),
+       fib:r1(Math.min(30,14+(i-ix(2027,1,3))*0.16)+gauss()*3),w:r0(Math.min(2700,1900+(i-ix(2027,1,3))*11)+gauss()*250),st:'complete'};
+    if(travel){n.st=R()<0.5?'estimated':'partial'; n.fib=null; n.w=null}
+    if(!travel&&R()<0.05){n=null}
+  }
+  if(n){n.k=r10(4*n.p+4*n.c+9*n.f)}
+  // recovery
+  const lastWk=i>=ix(2027,3,8);
+  let rec=Math.max(8,Math.min(98,r0((lastWk?49:63)+gauss()*15)));
+  let hrv=r0((lastWk?58:67)+gauss()*6), rhr=r0((lastWk?52:49)+gauss()*1.3);
+  let sleep=r1((lastWk?6.6:7.3)+gauss()*0.45);
+  if([ix(2027,3,9),ix(2027,3,10),ix(2027,3,11)].includes(i)) sleep=[5.9,6.1,6.0][i-ix(2027,3,9)];
+  if(i===ix(2027,3,12)) rec=31;
+  const strain=r1(trained?13.2+gauss()*1.6:(f45?14.6:7.4+gauss()*1.3));
+  const steps=r0((travel?16500:10500)+gauss()*2600);
+  days.push({i,dow,w,trained,f45,dayType,plan,n,tgt,tv,rec,hrv,rhr,sleep,need:r1(7.6+gauss()*.2),strain,steps,ph});
+}
+// today: provisional & weight logged; Saturday partial dinner
+days[TODAY].n={p:118,c:96,f:38,fib:14,w:1400,st:'provisional'};days[TODAY].n.k=r10(kcalOf(days[TODAY].n));days[TODAY].w=169.0;
+const SAT=ix(2027,3,13); days[SAT].n={p:142,c:118,f:41,fib:15,w:2100,st:'partial'};days[SAT].n.k=r10(kcalOf(days[SAT].n));
+
+/* ============================ analytics (prototype versions of tested code) ============================ */
+const mean=a=>{const v=a.filter(x=>x!=null);return v.length?v.reduce((s,x)=>s+x,0)/v.length:null};
+function avg7(i){const v=[];for(let k=i-6;k<=i;k++) if(k>=0&&days[k].w!=null) v.push(days[k].w);return v.length>=4?mean(v):null}
+function theilSen(pts){const s=[];for(let a=0;a<pts.length;a++)for(let b=a+1;b<pts.length;b++){if(pts[b][0]!==pts[a][0]) s.push((pts[b][1]-pts[a][1])/(pts[b][0]-pts[a][0]))}s.sort((x,y)=>x-y);const q=p=>s[Math.min(s.length-1,Math.max(0,Math.floor(p*(s.length-1))))];return{m:q(.5),lo:q(.2),hi:q(.8),n:pts.length}}
+function weekRange(endIdx){return Array.from({length:7},(_,k)=>endIdx-6+k)} // inclusive
+const WEEK=weekRange(SAT), PREV=weekRange(SAT-7);
+function adherenceK(a,t){const e=Math.abs(a-t)/t;return e<=.05?100:e>=.25?0:Math.round(100*(1-(e-.05)/.2))}
+function adherenceP(a,t){return a>=t?100:a<=.75*t?0:Math.round(100*(a-.75*t)/(.25*t))}
+function weekStats(idxs){
+  const dd=idxs.map(i=>days[i]);
+  const comp=dd.filter(d=>d.n&&(d.n.st==='complete'||d.n.st==='corrected'));
+  const logged=dd.filter(d=>d.n&&['complete','estimated','corrected'].includes(d.n.st));
+  const tk=mean(logged.map(d=>d.tgt?kcalOf(d.tgt):null));
+  return{
+    wAvg:mean(dd.map(d=>d.w)), nW:dd.filter(d=>d.w!=null).length,
+    k:mean(logged.map(d=>d.n.k)), tk, p:mean(logged.map(d=>d.n.p)), tp:mean(logged.map(d=>d.tgt&&d.tgt.p)),
+    c:mean(logged.map(d=>d.n.c)), f:mean(logged.map(d=>d.n.f)), tf:mean(logged.map(d=>d.tgt&&d.tgt.f)),
+    cT:mean(logged.filter(d=>d.dayType==='training').map(d=>d.n.c)), tcT:mean(logged.filter(d=>d.dayType==='training').map(d=>d.tgt.c)),
+    fib:mean(logged.map(d=>d.n.fib)), tfib:mean(logged.map(d=>d.tgt&&d.tgt.fib)), wat:mean(logged.map(d=>d.n.w)), twat:mean(logged.map(d=>d.tgt&&d.tgt.w)), nWat:logged.filter(d=>d.n.w!=null).length,
+    adhK:mean(comp.map(d=>adherenceK(d.n.k,kcalOf(d.tgt)))), adhP:mean(comp.map(d=>adherenceP(d.n.p,d.tgt.p))),
+    nComp:comp.length, nLogged:logged.length, weekendComp:comp.filter(d=>d.dow===0||d.dow===6).length,
+    rec:mean(dd.map(d=>d.rec)), hrv:mean(dd.map(d=>d.hrv)), rhr:mean(dd.map(d=>d.rhr)), sleep:mean(dd.map(d=>d.sleep)), need:mean(dd.map(d=>d.need)),
+    short:dd.filter(d=>d.sleep<6.5).length, strain:mean(dd.map(d=>d.strain)),
+    planned:dd.filter(d=>d.plan.type==='training').length, done:dd.filter(d=>d.plan.type==='training'&&d.trained).length, extra:dd.filter(d=>d.f45).length,
+  };
+}
+const base90=(key)=>mean(days.slice(Math.max(0,SAT-97),SAT-6).map(d=>d[key]));
+const BASE={rec:base90('rec'),hrv:base90('hrv'),rhr:base90('rhr'),sleep:base90('sleep')};
+const STATE={goal:160,weightUnit:'lb',phaseForecast:true,
+  actions:[
+    {t:'Pre-lift carbs: ≥ 80 g in the 3 h before Mon/Tue/Thu/Fri sessions',m:'Cronometer · Pre Workout group',done:false,src:'draft'},
+    {t:'Sleep ≥ 7 h on at least 4 nights (lights out by 23:15 after launch week)',m:'WHOOP sleep',done:false,src:'draft'},
+    {t:'Fiber ≥ 30 g on 5 days: oats with oat milk + berries, extra veg in phở or stir-fry',m:'Cronometer fiber',done:false,src:'draft'},
+  ],
+  lastWeek:[{t:'Log weekend meals, even as estimates',done:true},{t:'Water logged every day',done:true},{t:'Protein ≥ 175 g on 6 days',done:true}],
+  proposal:null,journalExtra:[],prefs:{like:['Vietnamese','Korean','Japanese','Rice noodles','Oat milk','Greek yogurt'],dislike:['Beans','Lentils','Chia seeds']},
+  schedule:JSON.parse(JSON.stringify(PLAN)),checked:{},issues:null};
+
+function trendNow(){const t=[];for(let i=0;i<N;i++) t.push(avg7(i));return t}
+let TREND=trendNow();
+function forecast(){
+  if(phaseAt(TODAY).id!=='cut'||!STATE.phaseForecast) return {paused:true,reason:'Forecasts run only during a cut phase.'};
+  const pts=[];for(let i=TODAY-20;i<=TODAY;i++) if(days[i].w!=null) pts.push([i,days[i].w]);
+  if(pts.length<12) return {paused:true,reason:`Needs ≥ 12 weigh-ins in the last 21 days (has ${pts.length}).`};
+  const s=theilSen(pts), now=TREND[TODAY];
+  const toGoal=m=>m<0?(now-STATE.goal)/(-m):Infinity;
+  const planM=-0.75/7;
+  if(s.hi>=0||s.m>=0) return {paused:true,reason:'Trend is flat or rising; no goal date is projected.'};
+  return{now,rate:s.m*7,lo:s.lo*7,hi:s.hi*7,n:pts.length,dMid:toGoal(s.m),dFast:toGoal(s.lo),dSlow:toGoal(s.hi),dPlan:toGoal(planM),m:s.m,mlo:s.lo,mhi:s.hi};
+}
+const addDays=(d)=>{const x=new Date(START+(TODAY+Math.round(d))*DAY);return `${x.getUTCDate()} ${MON[x.getUTCMonth()]} ${x.getUTCFullYear()}`};
+const W=weekStats(WEEK), P=weekStats(PREV);
+const CUT0=ix(2027,2,27), CUTRATE=r1((TREND[SAT]-TREND[CUT0])/(SAT-CUT0)*7);
+
+/* ============================ SVG charts ============================ */
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function lineChart(el,o){
+  const W_=Math.max(260,el.clientWidth||600), H=o.h||220, pl=38, pr=12, pt=12, pb=24;
+  const xs=o.x0, xe=o.x1, x=v=>pl+(v-xs)/(xe-xs)*(W_-pl-pr);
+  let lo=Infinity,hi=-Infinity;
+  (o.series||[]).forEach(s=>s.pts.forEach(p=>{if(p[1]!=null){lo=Math.min(lo,p[1]);hi=Math.max(hi,p[1])}}));
+  (o.band||[]).forEach(b=>{lo=Math.min(lo,b[1]);hi=Math.max(hi,b[2])});
+  if(o.ref!=null){lo=Math.min(lo,o.ref);hi=Math.max(hi,o.ref)}
+  if(o.yMin!=null) lo=Math.min(lo,o.yMin); if(o.yMax!=null) hi=Math.max(hi,o.yMax);
+  const pad=(hi-lo)*0.08||1; lo-=pad; hi+=pad;
+  const step=o.yStep||niceStep(hi-lo), y0=Math.ceil(lo/step)*step;
+  const y=v=>pt+(hi-v)/(hi-lo)*(H-pt-pb);
+  let g='';
+  (o.phases||[]).forEach(p=>{const a=Math.max(xs,p.from),b=Math.min(xe,p.to==null?xe:p.to+1);if(b>a) g+=`<rect x="${x(a)}" y="${pt}" width="${x(b)-x(a)}" height="${H-pt-pb}" fill="${p.fill}" /><text x="${x(a)+5}" y="${pt+12}" style="font-size:10px;fill:${css('--faint')}">${p.label}</text>`});
+  for(let v=y0;v<=hi;v+=step) g+=`<line x1="${pl}" x2="${W_-pr}" y1="${y(v)}" y2="${y(v)}" stroke="${css('--grid')}" /><text x="${pl-6}" y="${y(v)+3.5}" text-anchor="end">${o.yfmt?o.yfmt(v):r1(v)}</text>`;
+  (o.xt||[]).forEach(([v,l])=>{g+=`<text x="${x(v)}" y="${H-6}" text-anchor="middle">${l}</text>`});
+  if(o.band&&o.band.length){const top=o.band.map(b=>`${x(b[0])},${y(b[2])}`).join(' '), bot=o.band.slice().reverse().map(b=>`${x(b[0])},${y(b[1])}`).join(' ');g+=`<polygon points="${top} ${bot}" fill="${css('--band')}" />`}
+  if(o.ref!=null) g+=`<line x1="${pl}" x2="${W_-pr}" y1="${y(o.ref)}" y2="${y(o.ref)}" stroke="${o.refColor||css('--good')}" stroke-dasharray="4 4" /><text x="${W_-pr}" y="${y(o.ref)-5}" text-anchor="end" style="fill:${o.refColor||css('--good')}">${o.refLabel||''}</text>`;
+  (o.series||[]).forEach(s=>{
+    if(s.dots){s.pts.forEach(p=>{if(p[1]!=null) g+=`<circle cx="${x(p[0])}" cy="${y(p[1])}" r="${s.r||2.4}" fill="${s.color}" opacity="${s.op||.55}" />`})}
+    else{let d='',pen=false;s.pts.forEach(p=>{if(p[1]==null){pen=false;return}d+=(pen?'L':'M')+x(p[0]).toFixed(1)+','+y(p[1]).toFixed(1);pen=true});
+      g+=`<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.w||2.2}" stroke-linejoin="round" stroke-linecap="round" ${s.dash?`stroke-dasharray="${s.dash}"`:''} />`;
+      if(s.end){const L=[...s.pts].reverse().find(p=>p[1]!=null);if(L) g+=`<circle cx="${x(L[0])}" cy="${y(L[1])}" r="4" fill="${s.color}" stroke="${css('--surface')}" stroke-width="2" />`}}
+  });
+  (o.marks||[]).forEach(m=>{g+=`<line x1="${x(m[0])}" x2="${x(m[0])}" y1="${pt}" y2="${H-pb}" stroke="${css('--line-2')}" stroke-dasharray="2 3"/><text x="${x(m[0])+4}" y="${H-pb-5}" style="font-size:10px">${m[1]}</text>`});
+  el.innerHTML=`<svg viewBox="0 0 ${W_} ${H}" width="${W_}" height="${H}" role="img" aria-label="${o.aria||'chart'}">${g}</svg>`;
+}
+function barChart(el,o){
+  const W_=Math.max(260,el.clientWidth||600), H=o.h||170, pl=38, pr=10, pt=10, pb=24, n=o.bars.length;
+  let hi=Math.max(...o.bars.map(b=>Math.max(b.v||0,b.t||0)))*1.1; if(o.yMax) hi=Math.max(hi,o.yMax);
+  const step=o.yStep||niceStep(hi), bw=(W_-pl-pr)/n, y=v=>pt+(hi-v)/hi*(H-pt-pb);
+  let g='';
+  for(let v=0;v<=hi;v+=step) g+=`<line x1="${pl}" x2="${W_-pr}" y1="${y(v)}" y2="${y(v)}" stroke="${css('--grid')}"/><text x="${pl-6}" y="${y(v)+3.5}" text-anchor="end">${o.yfmt?o.yfmt(v):v}</text>`;
+  o.bars.forEach((b,k)=>{const cx=pl+bw*k+bw/2, w=Math.min(26,bw*.62);
+    if(b.v!=null){g+=`<rect x="${cx-w/2}" y="${y(b.v)}" width="${w}" height="${Math.max(0,y(0)-y(b.v))}" rx="3" fill="${b.color}" opacity="${b.op||1}" ${b.hatch?`stroke="${b.color}" stroke-dasharray="3 2" fill-opacity=".35"`:''}/>`}
+    else g+=`<text x="${cx}" y="${y(0)-6}" text-anchor="middle" style="fill:${css('--faint')}">–</text>`;
+    if(b.t!=null) g+=`<line x1="${cx-w/2-4}" x2="${cx+w/2+4}" y1="${y(b.t)}" y2="${y(b.t)}" stroke="${css('--fg')}" stroke-width="2" opacity=".75"/>`;
+    if(b.l) g+=`<text x="${cx}" y="${H-7}" text-anchor="middle">${b.l}</text>`;});
+  if(o.ref!=null) g+=`<line x1="${pl}" x2="${W_-pr}" y1="${y(o.ref)}" y2="${y(o.ref)}" stroke="${css('--muted')}" stroke-dasharray="4 4"/><text x="${W_-pr}" y="${y(o.ref)-5}" text-anchor="end">${o.refLabel||''}</text>`;
+  el.innerHTML=`<svg viewBox="0 0 ${W_} ${H}" width="${W_}" height="${H}" role="img" aria-label="${o.aria||'bar chart'}">${g}</svg>`;
+}
+function niceStep(span){const raw=span/4, p=Math.pow(10,Math.floor(Math.log10(raw))), m=raw/p;return (m<1.5?1:m<3?2:m<7?5:10)*p}
+function ringSVG(v,color){const r=46,c=2*Math.PI*r;return `<svg viewBox="0 0 112 112"><circle cx="56" cy="56" r="${r}" fill="none" stroke="${css('--surface-2')}" stroke-width="10"/><circle cx="56" cy="56" r="${r}" fill="none" stroke="${color}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${c*v/100} ${c}"/></svg>`}
+const recColor=v=>v>=67?css('--good'):v>=34?css('--warn'):css('--bad');
+const recCls=v=>v>=67?'good':v>=34?'warn':'bad';
+
+/* ============================ icons ============================ */
+const I={
+ overview:'<path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z"/>',
+ nutrition:'<path d="M12 3c4.5 0 8 3.6 8 8.2C20 16 16.4 21 12 21S4 16 4 11.2C4 6.6 7.5 3 12 3z"/><path d="M12 3c0 3-1.5 5-4 6"/>',
+ recovery:'<path d="M3 12h4l2.5-6 4 12L16 12h5"/>',
+ progress:'<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+ coaching:'<path d="M4 5h16v11H8l-4 4z"/><path d="M8 9h8M8 12h5"/>',
+ data:'<ellipse cx="12" cy="5.5" rx="8" ry="2.5"/><path d="M4 5.5v6c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5v-6M4 11.5v6c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5v-6"/>',
+ check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>', face:'<path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/><path d="M9 9v1.5M15 9v1.5M12 9v4h-1M9 16c1.6 1.3 4.4 1.3 6 0"/>',
+ sync:'<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/>', copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',
+ ext:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>', up:'<path d="M12 19V5M6 11l6-6 6 6"/>'
+};
+const ico=(k,s='')=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${s}>${I[k]}</svg>`;
+
+/* ============================ navigation ============================ */
+const PAGES=[['overview','Today'],['nutrition','Nutrition'],['recovery','Recovery'],['progress','Progress'],['coaching','Coaching'],['data','Data']];
+let page='overview';
+function pendingCount(){return STATE.proposal&&STATE.proposal.status==='pending'?1:0}
+function renderNav(){
+  const b=k=>k==='coaching'&&pendingCount()?`<span class="badge">${pendingCount()}</span>`:'';
+  document.getElementById('side').innerHTML=`<div class="brand"><div><div class="wm">HYBR<i>I</i>D</div><small>Nutrition · Recovery · Performance</small></div></div>`+
+    PAGES.map(([k,l])=>`<button class="navbtn" data-go="${k}" ${page===k?'aria-current="page"':''}>${ico(k)}<span>${l==='Data'?'Data & Settings':l}</span>${b(k)}</button>`).join('')+
+    `<div class="spacer"></div><div class="sidefoot"><div class="row between"><span>Last sync</span><span class="pill good"><span class="dot"></span>07:31 ET</span></div><div class="faint">Next consolidation 23:00 ET</div></div>`;
+  document.getElementById('tabs').innerHTML=PAGES.map(([k,l])=>`<button data-go="${k}" ${page===k?'aria-current="page"':''}>${ico(k)}<span>${l}</span>${b(k)}</button>`).join('');
+}
+function go(k,push=true){page=PAGES.some(p=>p[0]===k)?k:'overview';if(push&&location.hash!=='#'+page) history.replaceState(null,'','#'+page);render();const a=document.getElementById('app');if(a.scrollTop) a.scrollTop=0;window.scrollTo(0,0)}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-go]');if(t){e.preventDefault();go(t.dataset.go)}});
+window.addEventListener('hashchange',()=>go(location.hash.slice(1),false));
+
+/* ============================ shared bits ============================ */
+const pct=(a,b)=>a==null||!b?null:Math.round(a/b*100);
+function macroRow(name,color,a,t,unit,opt={}){
+  const show=v=>unit===' L'?f1(v):fmt(r0(v));
+  const p=a==null?0:Math.min(130,a/t*100);
+  return `<div class="macro"><div class="nm"><span class="dot" style="color:${color}"></span>${name}</div>
+   <div class="bar"><span style="width:${Math.min(100,p/1.3)}%;background:${color}"></span><i class="tick" style="left:${100/1.3}%"></i></div>
+   <div class="vals"><b>${a==null?'—':show(a)}</b> <span class="muted">/ ${show(t)}${unit}</span></div></div>`;
+}
+const deltaTxt=(d,unit,goodDown=true,dec=1)=>{if(d==null) return '';const v=dec?r1(d):r0(d);const cls=Math.abs(v)<(dec?0.1:1)?'flatd':((v<0)===goodDown?'down':'up');return `<span class="delta ${cls}">${v>0?'+':''}${v}${unit}</span>`};
+function toast(msg){const t=document.getElementById('toast');t.innerHTML=`<div class="toast" role="status">${msg}</div>`;clearTimeout(toast.h);toast.h=setTimeout(()=>t.innerHTML='',2600)}
+function chartsAfter(fns){requestAnimationFrame(()=>fns.forEach(f=>f()))}
+let CHARTS=[];
+
+/* ============================ OVERVIEW (Coach's Note home) ============================ */
+function spark(vals,color){const v=vals.filter(x=>x!=null);if(v.length<2) return '';const lo=Math.min(...v),hi=Math.max(...v),n=vals.length;
+  const pts=vals.map((x,i)=>x==null?null:`${(i/(n-1)*100).toFixed(1)},${(25-((x-lo)/((hi-lo)||1))*21).toFixed(1)}`).filter(Boolean).join(' ');
+  return `<svg viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" style="stroke:${color}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`}
+function logRow(i){
+  const d=days[i]; let pi=i-1; while(pi>=0&&days[pi].w==null) pi--;
+  const dw=d.w!=null&&pi>=0?d.w-days[pi].w:null;
+  const tag=d.f45?'F45':d.dayType==='training'?d.plan.t.split(/[ ·,]/)[0].toUpperCase():'REST';
+  const tk=kcalOf(d.tgt), k=d.n?d.n.k:null, sc=2900, open=d.n&&d.n.st!=='complete';
+  const cap=!d.n?'Not logged':d.n.st==='provisional'?`${fmt(k)} of ${fmt(tk)} kcal so far · in progress`:d.n.st==='partial'?`${fmt(k)} kcal logged · dinner missing`:`${fmt(k)} of ${fmt(tk)} kcal`;
+  const extra=d.sleep<6.5?` · slept ${d.sleep} h`:'';
+  return `<div class="log"><div><div class="dn">${D(i).getUTCDate()}</div><div class="lwd ${i===TODAY?'now':''}">${WD[d.dow].toUpperCase()}</div></div>
+    <div><div class="top"><span><b style="font-weight:500">${d.w!=null?f1(d.w):'—'}</b> ${dw!=null?`<span class="${dw<=0?'down':'up'}">${dw>0?'+':''}${f1(dw)}</span>`:''}</span><span class="${d.rec<34?'up':'muted'}">REC ${d.rec}%</span><span class="tag">${tag}</span></div>
+    <div class="lbar">${k!=null?`<span class="${open?'dash':''}" style="width:${Math.min(100,k/sc*100)}%"></span>`:''}<i style="left:${tk/sc*100}%"></i></div>
+    <div class="cap">${cap}${extra}</div></div></div>`;
+}
+function pgOverview(){
+  const fc=forecast(), cur=days[TODAY].w, t7=TREND[TODAY], goal=STATE.goal;
+  const dW=W.wAvg-P.wAvg, calPct=r0(W.k/W.tk*100);
+  const comp=WEEK.map(i=>days[i]).filter(d=>d.n&&d.n.st==='complete');
+  const pHit=comp.filter(d=>d.n.p>=d.tgt.p).length;
+  const short=WEEK.filter(i=>days[i].sleep<6.5).map(i=>WD[days[i].dow]);
+  const hl=(t,w)=>`<span class="hl${w?' w':''}">${t}</span>`;
+  const fibW=[];for(let e=SAT-35;e<=SAT;e+=7) fibW.push(weekStats(weekRange(e)).fib);
+  return `
+  <div class="pagehead"><div><div class="eyebrow">${fmtD(TODAY).toUpperCase()} · WEEK 3 OF CUT</div><h1>Today</h1></div>
+    <div class="row"><span class="pill accent"><span class="dot"></span>Cut since ${fmtS(ix(2027,2,21))}</span><span class="pill good"><span class="dot"></span>Synced 19:12</span></div></div>
+  <div class="grid">
+    <section class="c8" aria-label="Coach's note">
+      <p class="note">Good evening. You're ${dW<=0?'down':'up'} ${hl(f1(Math.abs(dW))+' lb')} this week, trending at ${hl(f1(t7))}.
+        Food was on point: calories averaged ${hl(calPct+'%')} of each day's target, and protein landed on ${hl(pHit+' of '+comp.length)} logged days.
+        Recovery is the weak spot. It averaged ${hl(r0(W.rec)+'%',1)}, under your usual ${r0(BASE.rec)}%${short.length?`, and sleep was short ${short[0]}–${short[short.length-1]}`:''}.</p>
+      <button class="cta" data-go="coaching"><span>Your Sunday check-in is ready<small>4 questions · about 5 minutes${pendingCount()?' · 1 proposal waiting for you':''}</small></span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    </section>
+    <section class="card c4" aria-label="This week's priorities">
+      <div class="ch"><h2>This week's priorities</h2><span class="sub">draft</span></div>
+      ${STATE.actions.map((a,k)=>`<div class="prio"><span class="n">${k+1}</span><div><div>${a.t}</div><div class="faint small">${a.m}</div></div><button class="check" role="checkbox" aria-checked="${a.done}" data-act="${k}" aria-label="Mark priority ${k+1} done">${a.done?ico('check'):''}</button></div>`).join('')}
+    </section>
+
+    <section class="c12" aria-label="Key numbers">
+      <div class="tiles">
+        <div class="tile"><span class="lab">Weight today</span><span class="v">${f1(cur)}</span><span class="s">7-day ${f1(t7)} · goal ${goal}</span>${spark(TREND.slice(TODAY-27),'var(--accent)')}</div>
+        <div class="tile"><span class="lab">Recovery today</span><span class="v ${days[TODAY].rec<34?'up':''}">${days[TODAY].rec}%</span><span class="s">7-day ${r0(W.rec)}% · usual ${r0(BASE.rec)}%</span>${spark(days.slice(TODAY-13).map(d=>d.rec),'var(--warn)')}</div>
+        <div class="tile"><span class="lab">Calories · week</span><span class="v">${fmt(r10(W.k))}</span><span class="s">adherence ${r0(W.adhK)} · ${W.nComp} full days</span>${spark(WEEK.map(i=>days[i].n&&days[i].n.st==='complete'?days[i].n.k:null),'var(--ink)')}</div>
+        <div class="tile"><span class="lab">Fiber · week</span><span class="v">${r0(W.fib)} g</span><span class="s">target ${r0(W.tfib)} g · rising</span>${spark(fibW,'var(--fiber)')}</div>
+      </div>
+    </section>
+
+    <section class="card c8" aria-label="Weight">
+      <div class="ch"><h2>Weight · 6 weeks</h2><span class="sub">${fc.paused?'forecast paused':`goal ${goal} likely ${addDays(fc.dFast).replace(/ 20\d\d$/,'')} – ${addDays(fc.dSlow).replace(/ 20\d\d$/,'')}`}</span></div>
+      <div class="chart" id="ov-w"></div>
+      <div class="legend"><span><i style="background:var(--accent)"></i>7-day average</span><span><i style="background:var(--muted);height:6px;width:6px;border-radius:50%"></i>Daily weigh-ins</span><span><i style="background:var(--good)"></i>Goal</span></div>
+    </section>
+    <section class="card c4" aria-label="Logbook">
+      <div class="ch"><h2>Logbook</h2><button class="btn sm ghost" data-go="nutrition">All days</button></div>
+      ${[TODAY,TODAY-1,TODAY-2,TODAY-3].map(logRow).join('')}
+      <div class="legend"><span><i style="background:var(--ink)"></i>Calories</span><span><i style="background:var(--accent);width:2px;height:10px"></i>That day's target</span></div>
+    </section>
+
+    <section class="c12 card flat" aria-label="Data status">
+      <div class="row between"><div class="row" style="gap:16px">
+        <span class="small"><span class="pill good"><span class="dot"></span>WHOOP</span> 07:31</span>
+        <span class="small"><span class="pill good"><span class="dot"></span>Apple Health</span> 19:12 (Cronometer opened)</span>
+        <span class="small"><span class="pill warn"><span class="dot"></span>Cronometer CSV</span> last 7 Mar · fiber via CSV</span>
+        <span class="small"><span class="pill"><span class="dot"></span>Scale</span> manual</span></div>
+        <button class="btn sm ghost" data-go="data">Manage sources</button></div>
+    </section>
+  </div>`;
+}
+function chartsOverview(){
+  const el=document.getElementById('ov-w');if(!el) return;
+  const a=TODAY-41;
+  lineChart(el,{h:200,x0:a,x1:TODAY,aria:'Weight, last 6 weeks',ref:STATE.goal,refLabel:'',yMin:168,
+    series:[{pts:days.slice(a).map(d=>[d.i,d.w]),dots:1,color:css('--muted')},{pts:days.slice(a).map(d=>[d.i,TREND[d.i]]),color:css('--accent'),end:1,w:2.6}],
+    phases:PHASES.filter(p=>p.id==='trv').map(p=>({...p,fill:css('--surface-2'),label:'Korea'})),
+    xt:[[a,fmtS(a)],[a+14,fmtS(a+14)],[a+28,fmtS(a+28)],[TODAY,'Today']]});
+}
+
+/* ============================ NUTRITION ============================ */
+function pgNutrition(){
+  const tv=tvAt(TODAY);
+  const rows=WEEK.map(i=>{const d=days[i],n=d.n,t=d.tgt;const tk=kcalOf(t);
+    const st=n?n.st:'missing';
+    return `<tr><td>${fmtD(i)}</td><td style="text-align:left"><span class="pill ${d.dayType==='training'?'accent':''}">${d.dayType==='training'?'Training':'Rest'}</span>${d.f45?' <span class="pill">F45</span>':''}</td>
+      <td>${n?fmt(n.k):'<span class="cell-miss">—</span>'} <span class="faint">/ ${fmt(tk)}</span></td><td>${n?n.p:'—'} <span class="faint">/ ${t.p}</span></td><td>${n?n.c:'—'} <span class="faint">/ ${t.c}</span></td><td>${n?n.f:'—'} <span class="faint">/ ${t.f}</span></td><td>${n&&n.fib!=null?r0(n.fib):'—'}</td><td>${n&&n.w!=null?r1(n.w/1000):'—'}</td>
+      <td><span class="pill ${st==='complete'?'good':st==='partial'?'warn':'bad'}">${st}</span></td><td>${n&&st==='complete'?adherenceK(n.k,tk):'—'}</td></tr>`}).join('');
+  const fe=ix(2027,3,28);
+  return `
+  <div class="pagehead"><div><div class="eyebrow">Week ${fmtS(WEEK[0])} – ${fmtS(WEEK[6])} · Sunday in progress</div><h1>Nutrition</h1></div>
+   <div class="row"><span class="pill accent">Targets v${tv.v} · ${tv.note.split(':')[0]}</span><span class="pill">Next formal macro review · ${fmtD(fe)}</span></div></div>
+  <div class="grid">
+   ${['T','Rr'].map(k=>{const t=tv[k];return `<section class="card c6"><div class="ch"><h2>${k==='T'?'Training-day':'Rest-day'} targets</h2><span class="sub">${k==='T'?'Mon · Tue · Thu · Fri':'Wed · Sat · Sun'}</span></div>
+     <div class="row" style="gap:22px;align-items:flex-end"><div><div class="big num">${fmt(kcalOf(t))}<span class="unit">kcal</span></div><div class="small muted">derived from grams (4/4/9)</div></div>
+     <div class="row" style="gap:16px">${[['Protein',t.p,'g','--protein'],['Carbs',t.c,'g','--carbs'],['Fat',t.f,'g','--fat'],['Fiber',t.fib,'g','--fiber'],['Water',f1(t.w/1000),'L','--water']].map(([n,v,u,c])=>`<div><div class="small muted"><span class="dot" style="color:var(${c})"></span> ${n}</div><div class="mid num">${v}<span class="unit">${u}</span></div></div>`).join('')}</div></div></section>`}).join('')}
+   <section class="card c8"><div class="ch"><h2>Calories vs day-correct target</h2><span class="sub">bar = intake · line = target · hatched = partial/provisional</span></div><div class="chart" id="nu-k"></div></section>
+   <section class="card c4"><div class="ch"><h2>Weekly averages</h2><span class="sub">${W.nComp} complete days</span></div>
+     ${macroRow('Calories','var(--accent)',W.k,W.tk,'')}${macroRow('Protein','var(--protein)',W.p,W.tp,' g')}${macroRow('Carbs (train)','var(--carbs)',W.cT,W.tcT,' g')}${macroRow('Fat','var(--fat)',W.f,W.tf,' g')}${macroRow('Fiber','var(--fiber)',W.fib,W.tfib,' g')}${macroRow('Water','var(--water)',W.wat/1000,W.twat/1000,' L')}
+     <details class="x"><summary>How adherence is scored</summary><div class="body">Each complete day is compared with <i>that day's</i> target (training or rest, from the target version in effect that day). Calories: 100 within ±5%, falling linearly to 0 at ±25%. Under-eating is penalised the same as over-eating. Protein: 100 at or above target, 0 at 75% of target. Partial, missing and provisional days are excluded and reported as coverage, never counted as zero. Weekly score = mean of complete days.</div></details>
+   </section>
+   <section class="card c12"><div class="ch"><h2>Day by day</h2><span class="sub">grams · water in L · source Cronometer via Apple Health + CSV</span></div>
+    <div class="tablewrap"><table class="t"><thead><tr><th>Day</th><th style="text-align:left">Type</th><th>kcal</th><th>Protein</th><th>Carbs</th><th>Fat</th><th>Fiber</th><th>Water</th><th>Status</th><th>Adh.</th></tr></thead><tbody>${rows}
+     <tr class="sum"><td>Average</td><td></td><td>${fmt(r10(W.k))}</td><td>${r0(W.p)}</td><td>${r0(W.c)}</td><td>${r0(W.f)}</td><td>${r0(W.fib)}</td><td>${r1(W.wat/1000)}</td><td>${W.nComp}/7</td><td>${r0(W.adhK)}</td></tr></tbody></table></div></section>
+   <section class="card c6"><div class="ch"><h2>Fiber & water · 6 weeks</h2><span class="sub">weekly averages</span></div><div class="chart" id="nu-fw"></div>
+     <div class="legend"><span><i style="background:var(--fiber)"></i>Fiber (g)</span><span><i style="background:var(--water)"></i>Water (dL)</span></div></section>
+   <section class="card c6"><div class="ch"><h2>Target history</h2><span class="sub">every version is kept; past adherence never changes</span></div>
+    <div class="list">${TARGETS.slice().reverse().map(t=>`<div class="li"><span class="pill ${t.v===tv.v?'accent':''}">v${t.v}</span><div class="grow"><div class="small"><b>${fmt(kcalOf(t.T))}</b> train · <b>${fmt(kcalOf(t.Rr))}</b> rest · P ${t.T.p} · C ${t.T.c}/${t.Rr.c} · F ${t.T.f}</div><div class="faint small">${fmtD(t.from)} · ${t.origin} · ${t.note}</div></div></div>`).join('')}
+    <div class="li"><span class="pill">v1–4</span><div class="grow"><div class="small">Historical targets imported from the PHAMISHED workbook</div><div class="faint small">2022 → 2026 · single daily target · view in Progress → History</div></div></div></div></section>
+  </div>`;
+}
+function chartsNutrition(){
+  const el=document.getElementById('nu-k');if(el) barChart(el,{h:190,yfmt:v=>v>=1000?(v/1000)+'k':v,yStep:500,aria:'Calories vs target this week',
+    bars:WEEK.concat([TODAY]).map(i=>{const d=days[i];return{v:d.n?d.n.k:null,t:kcalOf(d.tgt),l:WD[d.dow],color:d.dayType==='training'?css('--accent'):css('--muted'),hatch:d.n&&d.n.st!=='complete'}})});
+  const el2=document.getElementById('nu-fw');if(el2){const wk=[];for(let e=SAT-35;e<=SAT;e+=7){const s=weekStats(weekRange(e));wk.push([e,s.fib,s.wat/100])}
+    lineChart(el2,{h:170,x0:SAT-35,x1:SAT,yMin:0,yMax:40,aria:'Fiber and water trend',ref:35,refLabel:'fiber target 35 g',refColor:css('--fiber'),
+      series:[{pts:wk.map(w=>[w[0],w[1]]),color:css('--fiber'),end:1},{pts:wk.map(w=>[w[0],w[2]]),color:css('--water'),end:1,dash:'5 4'}],xt:wk.map(w=>[w[0],fmtS(w[0])])})}
+}
+
+/* ============================ RECOVERY ============================ */
+function pgRecovery(){
+  const wd=WEEK.map(i=>days[i]);
+  return `
+  <div class="pagehead"><div><div class="eyebrow">WHOOP · personal baseline = 90 days</div><h1>Recovery</h1></div><span class="pill warn"><span class="dot"></span>Below baseline 5 of 7 days</span></div>
+  <div class="grid">
+   <section class="card c12"><div class="kpis">
+     <div class="kpi"><div class="lab">Recovery · 7d</div><div class="big num">${r0(W.rec)}<span class="unit">%</span></div>${deltaTxt(W.rec-BASE.rec,' pts vs base',false,0)}</div>
+     <div class="kpi"><div class="lab">HRV · 7d</div><div class="big num">${r0(W.hrv)}<span class="unit">ms</span></div>${deltaTxt((W.hrv/BASE.hrv-1)*100,'% vs base',false,0)}</div>
+     <div class="kpi"><div class="lab">Resting HR · 7d</div><div class="big num">${r0(W.rhr)}<span class="unit">bpm</span></div>${deltaTxt(W.rhr-BASE.rhr,' vs base',true,0)}</div>
+     <div class="kpi"><div class="lab">Sleep · 7d</div><div class="big num">${r1(W.sleep)}<span class="unit">h</span></div><span class="delta flatd">need ~${r1(W.need)} h · ${W.short} nights &lt; 6.5 h</span></div>
+   </div></section>
+   <section class="card c8"><div class="ch"><h2>Recovery score · 6 weeks</h2><span class="sub">bars coloured by WHOOP zone · dashed = your baseline</span></div><div class="chart" id="re-r"></div></section>
+   <section class="card c4"><div class="ch"><h2>Training consistency</h2><span class="sub">planned vs recorded</span></div>
+     <div class="weekgrid">${wd.map(d=>`<div class="wd ${d.plan.type==='training'?'train':''} ${d.trained||d.f45?'done':''} ${d.plan.type==='training'&&!d.trained?'miss':''}"><span class="lbl">${WD[d.dow]}</span><b>${d.trained||d.f45?r1(d.strain):'–'}</b><span class="lbl" title="${d.plan.t}">${d.f45?'F45':d.plan.t.split(' ')[0]}</span></div>`).join('')}</div>
+     <div class="row between" style="margin-top:12px"><span class="small">${W.done}/${W.planned} planned sessions + ${W.extra} optional</span><span class="pill">avg strain ${r1(W.strain)}</span></div>
+     <details class="x"><summary>How days are classified</summary><div class="body">Your planned schedule sets the default (training or rest). A WHOOP or Apple workout of 30 min or longer on a rest day makes it a training day only if you tick "count as training". Optional F45 is recorded for recovery context but keeps rest-day nutrition targets. Workouts present in both WHOOP and Apple Health are merged when they overlap by 60% or more.</div></details></section>
+   <section class="card c6"><div class="ch"><h2>HRV & resting HR</h2><span class="sub">band = your normal range (±1 SD)</span></div><div class="chart" id="re-h"></div>
+     <div class="legend"><span><i style="background:var(--hrv)"></i>HRV 7-day avg</span><span><i style="background:var(--band);height:8px"></i>Normal range</span><span><i style="background:var(--fat)"></i>Resting HR 7-day avg (bpm, same axis)</span></div></section>
+   <section class="card c6"><div class="ch"><h2>Sleep vs need · this week</h2><span class="sub">hours asleep · line = WHOOP sleep need</span></div><div class="chart" id="re-s"></div></section>
+   <section class="card c12 flat"><div class="insight" style="border-color:var(--muted)"><p class="small muted">WHOOP scores are contextual indicators compared with your own history. They are not medical measurements. HYBRID flags a pattern only when it persists (≥ 5 of 7 days) and isn't explained by one late night or travel.</p></div></section>
+  </div>`;
+}
+function chartsRecovery(){
+  const a=TODAY-41;
+  const el=document.getElementById('re-r');if(el) barChart(el,{h:190,yMax:100,yStep:25,ref:BASE.rec,refLabel:`baseline ${r0(BASE.rec)}%`,aria:'Recovery score',bars:days.slice(a).map(d=>({v:d.rec,color:recColor(d.rec),l:(d.i-a)%7===0?fmtS(d.i):''}))});
+  const sm=(k,i)=>mean(days.slice(Math.max(0,i-6),i+1).map(d=>d[k]));
+  const sd=Math.sqrt(mean(days.slice(SAT-97,SAT-6).map(d=>(d.hrv-BASE.hrv)**2)));
+  const el2=document.getElementById('re-h');if(el2) lineChart(el2,{h:180,x0:a,x1:TODAY,aria:'HRV and RHR',yMin:44,
+    band:days.slice(a).map(d=>[d.i,BASE.hrv-sd,BASE.hrv+sd]),series:[{pts:days.slice(a).map(d=>[d.i,sm('hrv',d.i)]),color:css('--hrv'),end:1},{pts:days.slice(a).map(d=>[d.i,sm('rhr',d.i)]),color:css('--fat'),end:1,w:1.8}],
+    xt:[[a,fmtS(a)],[a+14,fmtS(a+14)],[a+28,fmtS(a+28)],[TODAY,'Today']]});
+  const el3=document.getElementById('re-s');if(el3) barChart(el3,{h:180,yMax:9,yStep:2,aria:'Sleep vs need',bars:WEEK.map(i=>({v:days[i].sleep,t:days[i].need,l:WD[days[i].dow],color:days[i].sleep<6.5?css('--warn'):css('--hrv')}))});
+}
+
+/* ============================ PROGRESS ============================ */
+let RANGE='90';
+const HIST=(()=>{ // synthetic weekly history 2022-07 → 2026-11 (NOT real data)
+  const R2=mulberry(77), out=[]; let w=168, t=0;
+  const segs=[[18,+.15,'Maintenance'],[16,-.4,'Comp prep'],[16,0,'Maintenance'],[40,+.3,'Build'],[8,-.6,'Cut'],[14,0,'Maintenance'],[34,-.3,'Cut'],[30,-.12,'Cut'],[22,-.2,'Hybrid prep']];
+  const ph=[]; segs.forEach(([n,s,l])=>{ph.push({from:t,to:t+n-1,label:l});for(let k=0;k<n;k++){w+=s+(R2()-.5)*.5;out.push([t++,r1(w)])}});
+  return{pts:out,ph};
+})();
+function pgProgress(){
+  const fc=forecast();
+  return `
+  <div class="pagehead"><div><div class="eyebrow">Trend weight = 7-day rolling average · forecast uses a robust 21-day slope</div><h1>Progress</h1></div>
+   <div class="seg" role="group" aria-label="Range">${[['14','14 d'],['30','30 d'],['90','90 d'],['all','History']].map(([k,l])=>`<button data-range="${k}" aria-pressed="${RANGE===k}">${l}</button>`).join('')}</div></div>
+  <div class="grid">
+   <section class="card c8"><div class="ch"><h2>${RANGE==='all'?'Full history (imported workbook + HYBRID)':'Weight'}</h2><span class="sub">${RANGE==='all'?'weekly averages · phases from historical labels':'dots = weigh-ins · line = 7-day avg · shaded = forecast range'}</span></div>
+     <div class="chart" id="pr-w"></div>
+     <div class="legend">${RANGE==='all'?'<span><i style="background:var(--accent)"></i>Weekly avg</span><span>Synthetic history for the prototype</span>':'<span><i style="background:var(--accent)"></i>7-day average</span><span><i style="background:var(--band);height:8px"></i>Forecast range (20–80%)</span><span><i style="background:var(--good)"></i>Goal</span>'}</div></section>
+   <section class="card c4"><div class="ch"><h2>Goal forecast</h2><span class="pill">informational, not a deadline</span></div>
+     ${fc.paused?`<div class="mid muted">Forecast paused</div><p class="small muted">${fc.reason}</p>`:`
+     <div class="eyebrow" style="margin-bottom:4px">Reach ${STATE.goal} lb</div><div class="mid">${addDays(fc.dFast)} – ${addDays(fc.dSlow)}</div>
+     <p class="small muted" style="margin:8px 0 0">Most likely ${addDays(fc.dMid)} at ${r1(fc.rate)} lb/wk. At your planned 0.75 lb/wk: <b>${addDays(fc.dPlan)}</b>.</p>
+     <hr class="sep"><div class="stack small">
+      <div class="row between"><span class="muted">Current trend</span><span class="num">${f1(fc.now)} lb</span></div>
+      <div class="row between"><span class="muted">Rate range (20–80%)</span><span class="num">${f1(fc.lo)} to ${f1(fc.hi)} lb/wk</span></div>
+      <div class="row between"><span class="muted">Weigh-ins used</span><span class="num">${fc.n} of 21 days</span></div></div>
+     <details class="x"><summary>Assumptions</summary><div class="body">Assumes the current pace continues, which it rarely does: loss usually slows as you get leaner, and targets may change. Travel and post-event days are excluded. The forecast hides itself with fewer than 12 weigh-ins in 21 days, outside a cut, or if the pace exceeds 1% of body weight per week (an under-fueling check is raised instead). It is never used to justify a lower target.</div></details>`}
+     <label class="row small" style="margin-top:12px"><input type="checkbox" id="fc-toggle" ${STATE.phaseForecast?'checked':''}> Show forecast</label>
+   </section>
+   <section class="card c6"><div class="ch"><h2>Trend summary</h2></div>
+     <div class="tablewrap"><table class="t" style="min-width:0"><thead><tr><th>Window</th><th>Change</th><th>Rate / wk</th><th>Weigh-ins</th></tr></thead><tbody>
+     ${[14,30,90].map(n=>{const a=TREND[TODAY-n+1]??TREND.find(v=>v!=null),b=TREND[TODAY];const c=days.slice(TODAY-n+1).filter(d=>d.w!=null).length;return `<tr><td>${n} days</td><td>${deltaTxt(b-a,' lb')}</td><td>${r1((b-a)/n*7)} lb</td><td>${c}/${n}</td></tr>`}).join('')}
+     </tbody></table></div></section>
+   <section class="card c6"><div class="ch"><h2>Phase comparison</h2><span class="sub">observational, not causal</span></div>
+     <div class="tablewrap"><table class="t" style="min-width:520px"><thead><tr><th>Phase</th><th>Weeks</th><th>Avg kcal</th><th>Logged</th><th>Rate / wk</th><th>Recovery</th></tr></thead><tbody>
+      <tr><td>Calibration (Jan)</td><td>5</td><td>2,640</td><td>94%</td><td>−0.2 lb</td><td>64%</td></tr>
+      <tr><td>Korea (travel)</td><td>2</td><td class="cell-miss">est.</td><td>40%</td><td>+0.6 lb*</td><td>58%</td></tr>
+      <tr><td>Cut (current)</td><td>3</td><td>${fmt(r10(mean(days.slice(ix(2027,2,21),SAT+1).filter(d=>d.n).map(d=>d.n.k))))}</td><td>95%</td><td>${CUTRATE} lb</td><td>${r0(mean(days.slice(ix(2027,2,21),SAT+1).map(d=>d.rec)))}%</td></tr>
+      <tr><td class="faint">Historical cut (workbook)</td><td class="faint">34</td><td class="faint">—</td><td class="faint">67%</td><td class="faint">−0.3 lb</td><td class="faint">n/a</td></tr>
+     </tbody></table></div><p class="small faint" style="margin:8px 0 0">*mostly water/sodium after travel. Historical rows come from the imported workbook and carry its logging-completeness caveat.</p></section>
+   <section class="card c12"><div class="ch"><h2>Strength</h2><span class="sub">optional · from your training spreadsheet or weekly top-set entry</span></div>
+     <div class="row" style="gap:28px">${[['Squat','315 × 3 @8','±0'],['Bench','225 × 4 @8.5','+5 lb'],['Deadlift','405 × 2 @9','RPE +1']].map(([l,v,d])=>`<div><div class="small muted">${l} · top set</div><div class="mid">${v}</div><div class="small ${d.includes('RPE')?'up':'muted'}">${d} vs 2 wks</div></div>`).join('')}
+     <div class="grow small muted" style="max-width:420px">No strength numbers are inferred from WHOOP strain or workout duration. These come only from your own entries.</div></div></section>
+  </div>`;
+}
+function chartsProgress(){
+  const el=document.getElementById('pr-w');if(!el) return;
+  if(RANGE==='all'){
+    const tot=HIST.pts.length, ext=tot+15; const pts=HIST.pts.concat(Array.from({length:15},(_,k)=>{const i=TODAY-104+k*7;return [tot+k,TREND[Math.max(6,Math.min(TODAY,i))]]}));
+    lineChart(el,{h:240,x0:0,x1:ext,aria:'Full weight history',series:[{pts,color:css('--accent'),end:1}],
+      phases:HIST.ph.map((p,k)=>({...p,fill:k%2?css('--surface-2'):'transparent'})).concat([{from:tot,to:ext,label:'HYBRID',fill:css('--accent-soft')}]),
+      xt:[[0,'2022'],[26,'2023'],[78,'2024'],[130,'2025'],[182,'2026'],[tot,'2027']],ref:STATE.goal,refLabel:'goal'});
+    return;
+  }
+  const n=+RANGE, a=TODAY-n+1, fc=forecast(), ahead=fc.paused?0:Math.round(n*0.45);
+  const bandFix=[];if(!fc.paused) for(let k=0;k<=ahead;k++){const a1=fc.now+fc.mlo*k-0.15*Math.sqrt(k),a2=fc.now+fc.mhi*k+0.15*Math.sqrt(k);bandFix.push([TODAY+k,Math.min(a1,a2),Math.max(a1,a2)])}
+  lineChart(el,{h:240,x0:a,x1:TODAY+ahead,aria:'Weight trend',ref:STATE.goal,refLabel:`goal ${STATE.goal}`,
+    band:bandFix,series:[{pts:days.slice(a).map(d=>[d.i,d.w]),dots:1,color:css('--muted')},{pts:days.slice(a).map(d=>[d.i,TREND[d.i]]),color:css('--accent'),end:1,w:2.6},
+      ...(fc.paused?[]:[{pts:[[TODAY,fc.now],[TODAY+ahead,fc.now+fc.m*ahead]],color:css('--accent'),dash:'5 5',w:1.6}])],
+    phases:PHASES.filter(p=>p.id!=='pre').map(p=>({...p,fill:p.id==='trv'?css('--surface-2'):p.id==='cut'?css('--accent-soft'):'transparent',label:p.kind})),
+    marks:[[TODAY,'today']],xt:[[a,fmtS(a)],[Math.round(a+(TODAY-a)/2),fmtS(Math.round(a+(TODAY-a)/2))],...(ahead?[[TODAY+ahead,'+'+ahead+' d']]:[])]});
+}
+
+/* ============================ COACHING ============================ */
+let demoStep=99;
+function demoScript(){
+  const d=r1(W.wAvg-P.wAvg);
+  return [
+   {k:'tool',t:'Scheduled task · Sun 18:30 → get_weekly_coaching_summary(week=2027-03-07) · get_data_quality_status · get_coaching_decision_history(5) → save_weekly_draft ✓'},
+   {k:'me',t:"Let's do my check-in."},
+   {k:'ai',t:`<p><b>Overall:</b> a strong, consistent week on the food side, but your body's sending a "slow down" signal. You're losing faster than planned and recovery has slipped below your normal range.</p>
+     <p><b>Went well</b></p><ul><li>Protein ${r0(W.p)} g/day and calorie adherence ${r0(W.adhK)}: ${W.nComp} fully logged days plus a partial Saturday.</li><li>All ${W.done} planned sessions plus F45.</li><li>Water recorded every day (${r1(W.wat/1000)} L avg).</li></ul>
+     <p><b>Needs attention</b></p><ul><li>Trend weight ${d} lb this week (${r1(Math.abs(d)/P.wAvg*100)}%), at the fast end of our 0.5–1.0 lb plan.</li><li>Recovery ${r0(W.rec)}% vs your ${r0(BASE.rec)}% baseline; HRV −${r0((1-W.hrv/BASE.hrv)*100)}%; ${W.short} nights under 6.5 h.</li><li>Fiber ${r0(W.fib)} g vs ${r0(W.tfib)} g.</li></ul>
+     <p><b>Preliminary take:</b> no cut. I'm leaning toward more food on training days, but first I want to know how training felt.</p>
+     <ol><li>Friday's deadlift day had your lowest recovery (31%). How did the working sets feel vs two weeks ago?</li><li>Three short nights Tue–Thu: work, late training, or something else?</li><li>Saturday dinner wasn't logged. Roughly what was it?</li><li>How's hunger been, especially in the evenings?</li></ol>`},
+   {k:'me',t:'Deadlifts felt heavy, same weight as 2 weeks ago but RPE 9 instead of 8. Intervals Thursday felt flat. Product launch at work, up till midnight Tue–Thu, calms down after Wednesday. Saturday was Korean BBQ, maybe ~1,200 kcal, mostly meat, some rice and soju. Really hungry at night after training days.'},
+   {k:'tool',t:'record_checkin(training_quality=2, run_feel=2, hunger=4, stress=4, sleep_quality=2) · record_user_feedback(estimated_meal: Sat dinner ≈1,200 kcal) → day marked "estimated"'},
+   {k:'ai',t:`<p>Thanks, that changes the picture. With Saturday estimated, the week is 7/7 accounted for, so the faster loss is real. It isn't a logging gap.</p>
+     <p>Heavier RPE at the same load, flat intervals, night-time hunger and lower recovery, all during faster-than-planned loss, point toward <b>under-fueling around training</b>. Launch-week sleep is a confound, and one week can't separate the two, so I'd make a modest, reversible change:</p>
+     <p><b>+40 g carbs on training days only</b> (2,455 → ~2,615 kcal), mostly 2–3 h before lifting. Rest days stay the same. That should bring the pace back toward 0.8–1.0 lb/wk. I won't touch your training; that's yours.</p>`},
+   {k:'tool',t:'create_macro_proposal(training: P175 C310 F75 Fib35, rest: unchanged, effective 2027-03-15) → status=pending · safety_check: all passed'},
+   {k:'ai',t:`<p>I've created the proposal. <b>Approve, edit or reject it in HYBRID → Coaching → Pending proposals.</b> Nothing changes until you do.</p><p>Your three priorities for the week are in the app too: pre-lift carbs, a sleep floor of 7 h on 4 nights, and fiber ≥ 30 g on 5 days.</p>`},
+  ];
+}
+function proposalInit(){STATE.proposal={id:'mp_01J',status:'pending',created:'Sun 14 Mar · 19:42 · by Claude (coaching session)',from:7,
+  cur:{T:{...TARGETS[2].T},Rr:{...TARGETS[2].Rr}},prop:{T:{...TARGETS[2].T,c:310},Rr:{...TARGETS[2].Rr}},
+  why:`Faster-than-planned loss (${CUTRATE} lb/wk over 2 weeks) with recovery 14 pts below baseline, rising deadlift RPE at the same load, and evening hunger. Likely training-day under-fueling; launch-week sleep is a confound.`,
+  expect:'Trend loss 0.8–1.0 lb/wk; recovery ≥ 58% within 2 weeks; deadlift RPE ~8 at the same load.',unc:'Sleep confound · one week of recovery data · RPE self-reported'}}
+proposalInit();
+function safety(t){const kg=W.wAvg*0.45359237;const kc=kcalOf(t.T),kr=kcalOf(t.Rr);
+  return [['Protein ≥ 1.6 g/kg',t.T.p/kg>=1.6&&t.Rr.p/kg>=1.6,`${r1(t.T.p/kg)} g/kg`],['Fat ≥ 20% kcal & ≥ 0.6 g/kg',t.T.f*9/kc>=.2&&t.Rr.f*9/kr>=.2&&t.T.f/kg>=.6,`${r0(t.T.f*9/kc*100)}%`],
+    ['Training carbs ≥ 3 g/kg',t.T.c/kg>=3,`${r1(t.T.c/kg)} g/kg`],['Above calorie review floor (2,150)',kc>=2150&&kr>=2150,`${fmt(Math.min(kc,kr))}`],['Not a consecutive reduction',!(kc<kcalOf(TARGETS[2].T)||kr<kcalOf(TARGETS[2].Rr)),(kc<kcalOf(TARGETS[2].T)||kr<kcalOf(TARGETS[2].Rr))?'would follow v7 cut':'no reduction']]}
+function proposalCard(){
+  const p=STATE.proposal;if(!p) return '';
+  const tgt=p.prop, cur=p.cur, s=safety(tgt);
+  const cell=(a,b,u='')=>a===b?`${fmt(b)}${u}`:`<span class="chg">${fmt(b)}${u}</span> <span class="faint">(${b>a?'+':''}${b-a})</span>`;
+  const status=p.status==='pending'?'<span class="pill accent"><span class="dot"></span>Pending your approval</span>':p.status==='approved'?'<span class="pill good">Approved · v8 effective Mon 15 Mar</span>':'<span class="pill bad">Rejected · v7 stays active</span>';
+  return `<section class="card c7" id="proposal" aria-label="Pending proposal"><div class="ch"><h2>Macro proposal · v7 → v8</h2>${status}</div>
+   <div class="small faint" style="margin-bottom:10px">${p.created}</div>
+   <div class="diff"><div class="h"></div><div class="h">Training day</div><div class="h">Rest day</div>
+    ${[['kcal',x=>kcalOf(x),''],['Protein',x=>x.p,' g'],['Carbs',x=>x.c,' g'],['Fat',x=>x.f,' g'],['Fiber',x=>x.fib,' g']].map(([l,f,u])=>`<div class="muted">${l}</div><div>${cell(f(cur.T),f(tgt.T),u)}</div><div>${cell(f(cur.Rr),f(tgt.Rr),u)}</div>`).join('')}</div>
+   <div class="stack small" style="margin-top:12px"><div><b>Why:</b> ${p.why}</div><div><b>Expected:</b> ${p.expect}</div><div><b>Uncertainties:</b> ${p.unc}</div><div><b>Follow-up:</b> formal review ${fmtD(ix(2027,3,28))}</div></div>
+   <div class="eyebrow" style="margin:14px 0 6px">Server safety check</div><div class="safety">${s.map(([l,ok,v])=>`<span class="pill ${ok?'good':'bad'}">${ok?'✓':'✕'} ${l} · ${v}</span>`).join('')}</div>
+   ${p.status==='pending'?`<div id="editbox"></div><div class="row" style="margin-top:16px"><button class="btn good" id="p-approve">${ico('face')}Approve with Face ID</button><button class="btn" id="p-edit">Edit</button><button class="btn ghost danger" id="p-reject">Reject</button></div>
+   <p class="small faint" style="margin:10px 0 0">Claude can create proposals but cannot approve them. Approval needs your passkey on this device.</p>`:`<div class="row" style="margin-top:14px"><button class="btn sm ghost" id="p-reset">Reset demo</button></div>`}
+  </section>`;
+}
+function journal(){
+  const base=[
+   {d:'2027-02-21',t:'Start cut · v7',dec:'Approved',ph:'Calibration → Cut',why:'Calibration gave a maintenance estimate of 2,640–2,860 kcal (moderate confidence, 94% of days logged incl. weekends). Labs reviewed with physician: no concerns. Aim 0.5–1.0 lb/wk ahead of the May wedding.',prev:'v6 · 2,745 / 2,445',prop:'v7 · 2,455 / 2,155',exp:'−0.5 to −1.0 lb/wk; performance stable',fu:'2027-03-14',out:`<span class="pill warn">Faster than expected · ${CUTRATE} lb/wk</span> → reviewed today`},
+   {d:'2027-02-07',t:'Travel mode for South Korea',dec:'Approved',ph:'Calibration → Travel',why:'10-day trip. Keep energy targets, focus on protein ≥ 150 g and steps; no tracking pressure on group meals.',prev:'v5',prop:'v6 (same energy)',exp:'≤ 2 lb transient gain, gone within 7 days of return',fu:'2027-02-28',out:'<span class="pill good">As expected · +1.5 lb, gone in 6 days</span>'},
+   {d:'2027-01-31',t:'Calibration result: hold at maintenance',dec:'Approved',ph:'Calibration',why:'4 weeks complete. Trend −0.2 lb/wk at 2,640 kcal average. Not enough runway for a cut before travel.',prev:'v5',prop:'v5 (no change)',exp:'Weight stable ±0.5 lb',fu:'2027-02-07',out:'<span class="pill good">As expected</span>'},
+   {d:'2027-01-24',t:'Rejected: reduce rest-day fat to 70 g',dec:'Rejected',ph:'Calibration',why:'Proposed by Claude to offset a high-calorie weekend. Owner rejected: compensating for a social weekend isn\'t the point of calibration.',prev:'v5',prop:'—',exp:'—',fu:'—',out:'<span class="pill">No change applied</span>'},
+   {d:'2027-01-03',t:'Start baseline calibration · v5',dec:'Approved',ph:'Post-season → Calibration',why:'Historical logs implausibly low vs activity, with weekend days often missing. Reset to maintenance-oriented targets with complete logging before any deficit. Physician + sports dietitian check booked.',prev:'v4 (historical, single target)',prop:'v5 · 2,745 / 2,445',exp:'Trustworthy maintenance estimate in 4 weeks',fu:'2027-01-31',out:'<span class="pill good">As expected</span>'},
+  ];
+  return STATE.journalExtra.concat(base).map(j=>`<details class="x" style="margin-top:0;border-top:0;border-bottom:1px solid var(--line);padding:10px 0"><summary style="color:var(--fg)"><span class="mono faint" style="min-width:86px">${j.d}</span> <span class="grow">${j.t}</span> <span class="pill ${j.dec==='Approved'?'good':j.dec==='Rejected'?'bad':'accent'}">${j.dec}</span></summary>
+   <div class="body"><div class="tablewrap"><table class="t" style="min-width:0"><tbody>${[['Phase',j.ph],['Reason',j.why],['Previous',j.prev],['Proposed',j.prop],['Expected',j.exp],['Follow-up',j.fu],['Outcome',j.out]].map(([k,v])=>`<tr><td class="muted" style="width:96px;vertical-align:top">${k}</td><td style="text-align:left;white-space:normal">${v}</td></tr>`).join('')}</tbody></table></div></div></details>`).join('');
+}
+function pgCoaching(){
+  const sc=demoScript().slice(0,demoStep);
+  return `
+  <div class="pagehead"><div><div class="eyebrow">Coaching happens in Claude · this page keeps the record</div><h1>Coaching</h1></div>
+   <div class="row"><button class="btn primary" id="open-claude">${ico('ext')}Open HYBRID Coach</button><button class="btn" id="copy-pack">${ico('copy')}Copy weekly pack</button></div></div>
+  <div class="grid">
+   ${proposalCard()}
+   <section class="card c5"><div class="ch"><h2>Weekly review · ${fmtS(WEEK[0])}–${fmtS(WEEK[6])}</h2><span class="pill accent">Formal macro review</span></div>
+    <div class="stack small">
+     <div class="row between"><span class="muted">Trend weight</span><span><b>${f1(W.wAvg)}</b> lb ${deltaTxt(W.wAvg-P.wAvg,' lb')}</span></div>
+     <div class="row between"><span class="muted">Calories / adherence</span><span><b>${fmt(r10(W.k))}</b> · ${r0(W.adhK)}</span></div>
+     <div class="row between"><span class="muted">Protein</span><span><b>${r0(W.p)}</b> / ${r0(W.tp)} g</span></div>
+     <div class="row between"><span class="muted">Fiber · water</span><span><b>${r0(W.fib)}</b> g · <b>${r1(W.wat/1000)}</b> L</span></div>
+     <div class="row between"><span class="muted">Recovery · sleep</span><span><b>${r0(W.rec)}%</b> · <b>${r1(W.sleep)}</b> h</span></div>
+     <div class="row between"><span class="muted">Training</span><span><b>${W.done}/${W.planned}</b> + F45</span></div>
+     <div class="row between"><span class="muted">Data completeness</span><span class="pill good">${W.nComp}/7 + 1 estimated · weekend ✓</span></div>
+    </div>
+    <hr class="sep"><div class="eyebrow" style="margin-bottom:6px">Priorities set tonight</div>
+    <ol class="small" style="margin:0;padding-left:18px;display:grid;gap:4px">${STATE.actions.map(a=>`<li>${a.t}</li>`).join('')}</ol>
+    <div class="eyebrow" style="margin:12px 0 6px">Last week's priorities</div>
+    <div class="chips">${STATE.lastWeek.map(a=>`<span class="pill good">✓ ${a.t}</span>`).join('')}</div>
+   </section>
+   <section class="card c7"><div class="ch"><h2>Tonight's session (replay)</h2><div class="row"><span class="sub">what the conversation in Claude looks like</span><button class="btn sm" id="demo-restart">Replay</button>${demoStep<demoScript().length?'<button class="btn sm primary" id="demo-next">Next</button>':''}</div></div>
+    <div class="chat" id="chat">${sc.map(m=>`<div class="msg ${m.k}">${m.k==='ai'?'<div class="who">Claude</div>':m.k==='me'?'<div class="who">You</div>':''}${m.k==='ai'?m.t:m.t}</div>`).join('')}</div></section>
+   <section class="card c5"><div class="ch"><h2>Decision journal</h2><span class="sub">every proposal, decision and outcome</span></div><div>${journal()}</div></section>
+   <section class="card c6"><div class="ch"><h2>Personal coaching context</h2><span class="sub">review, correct or delete anything</span></div>
+     <div class="list">${[['Event','Wedding · ~May 2027','Main fat-loss window; no crash dieting'],['Travel','South Korea · 8–17 Feb 2027','Done. Travel mode worked: +1.5 lb, gone in 6 days'],['Response','Carbs before heavy lifting','Historically reports better sessions with ≥ half of carbs pre-workout'],['Pattern','Weekend logging gaps','Historically most missing days were Sat/Sun. Now logging estimates instead'],['Health','Physician + dietitian check · Jan 2027','Labs fine; revisit if under-fueling signs return']].map(([k,t,b])=>`<div class="li"><span class="pill">${k}</span><div class="grow"><div class="small"><b>${t}</b></div><div class="small muted">${b}</div></div><button class="btn sm ghost" aria-label="Edit">Edit</button></div>`).join('')}</div></section>
+   <section class="card c6"><div class="ch"><h2>Nutrition phases</h2></div>
+     <div class="list">${PHASES.slice().reverse().map(p=>`<div class="li"><span class="pill ${p.id==='cut'?'accent':''}">${p.kind}</span><div class="grow"><div class="small"><b>${p.label}</b></div><div class="small muted">${fmtS(p.from)} → ${p.to==null?'now':fmtS(p.to)}</div></div></div>`).join('')}
+      <div class="li"><span class="pill">History</span><div class="grow"><div class="small"><b>2022 → 2026 · imported workbook</b></div><div class="small muted">11 historical phases with former-coach labels (inferred, confirmed in import review)</div></div></div></div></section>
+  </div>`;
+}
+
+/* ============================ DATA & SETTINGS ============================ */
+const ISSUES=[
+ {id:1,ref:'Nutrition!F812',date:'2024-03-05',f:'Protein',raw:'1,412.0 g',why:'Decimal slip suspected: kcal and other macros imply ≈141 g',prop:'141.2 g'},
+ {id:2,ref:'Nutrition!C455',date:'2023-08-14',f:'Calories',raw:'181.3',why:'Far below macro-implied 1,690 kcal. Likely a partial copy',prop:'Mark day partial'},
+ {id:3,ref:'Nutrition!E1201',date:'2025-05-02',f:'Fat',raw:'"58,4"',why:'Comma decimal',prop:'58.4 g'},
+ {id:4,ref:'CSV 2026-08-09 vs workbook',date:'2026-08-09',f:'Calories',raw:'1,307 vs 1,686',why:'Sources disagree by more than 50 kcal (edited in Cronometer after copying?)',prop:'Use Cronometer CSV'},
+];
+function pgData(){
+  if(!STATE.issues) STATE.issues=ISSUES.map(x=>({...x,res:null}));
+  const sched=STATE.schedule;
+  return `
+  <div class="pagehead"><div><div class="eyebrow">Sources, imports, targets and privacy</div><h1>Data & Settings</h1></div><button class="btn primary" id="sync-now">${ico('sync')}Sync now</button></div>
+  <div class="grid">
+   <section class="card c5"><div class="ch"><h2>Log or correct weight</h2><span class="sub">under 10 seconds</span></div>
+     <div class="row"><input class="inp" id="w-inline" type="number" inputmode="decimal" step="0.1" min="80" max="400" value="${f1(days[TODAY].w)}" style="width:110px;font-size:20px;font-family:var(--f-display)" aria-label="Weight in pounds"><span class="muted">lb · ${fmtD(TODAY)} · fasted</span><button class="btn primary" id="w-save">Save</button></div>
+     <p class="small faint" style="margin:10px 0 0">Also available as an iPhone Shortcut ("Log weight") on the Lock Screen. Corrections keep the original value in the audit log.</p></section>
+   <section class="card c7"><div class="ch"><h2>Connected sources</h2><span class="sub">HYBRID owns the data; sources are replaceable</span></div>
+     <div class="list">${[
+      ['WHOOP','OAuth · recovery, sleep, cycles, workouts','good','Synced 07:31 · next 23:00','Disconnect'],
+      ['Apple Health','iPhone Shortcut · steps, workouts, distance, nutrition from Cronometer','good','Received 19:12 · on Cronometer open','Shortcut setup'],
+      ['Cronometer CSV','Weekly upload · fills fiber, water, sat fat, sodium','warn','Last upload 7 Mar · 6 days of fiber pending','Upload CSV'],
+      ['Smart scale','Not connected to Apple Health · manual entry','', 'Manual · 6/7 days this week','Set up'],
+      ['Claude connector','Remote MCP · read + propose only','good','Used 19:42 · scheduled draft 18:30','Permissions'],
+      ['PHAMISHED workbook','Imported once · 1 file · repeatable','good','Done · 4 items need review ↓','Re-import']].map(([n,d,s,l,a])=>`<div class="li"><span class="pill ${s}"><span class="dot"></span></span><div class="grow"><div class="small"><b>${n}</b> · <span class="muted">${d}</span></div><div class="small faint">${l}</div></div><button class="btn sm" data-src="${n}">${a}</button></div>`).join('')}</div></section>
+   <section class="card c7"><div class="ch"><h2>Import review queue</h2><span class="sub">nothing is changed without your decision · examples are synthetic</span></div>
+     <div class="list">${STATE.issues.map(x=>`<div class="li"><div class="grow"><div class="small"><b>${x.f}</b> · ${x.date} · <span class="mono faint">${x.ref}</span></div><div class="small muted">Raw ${x.raw}: ${x.why}</div></div>
+       ${x.res?`<span class="pill ${x.res==='Accepted'?'good':''}">${x.res}</span>`:`<div class="row" style="gap:6px"><button class="btn sm" data-iss="${x.id}" data-r="Accepted">${x.prop}</button><button class="btn sm ghost" data-iss="${x.id}" data-r="Kept raw">Keep</button><button class="btn sm ghost" data-iss="${x.id}" data-r="Excluded">Exclude</button></div>`}</div>`).join('')}</div>
+     <details class="x"><summary>Last import summary</summary><div class="body mono">workbook · sha256 0613…453a · 1,596 days · ok 1,184 · incomplete 389 · skipped 0 · conflicts 23 · re-import = 0 new rows</div></details></section>
+   <section class="card c5"><div class="ch"><h2>Sync log</h2><span class="sub">real scheduler · retries ×3</span></div>
+     <div class="tablewrap"><table class="t" style="min-width:0"><tbody>${[['Sun 19:12','Apple Health push','ok','212 samples'],['Sun 07:31','Morning reconcile','ok','WHOOP 48 h · Sat → final'],['Sat 23:00','Nightly','ok','WHOOP 6 · backup ✓'],['Sat 07:30','Morning reconcile','retry→ok','WHOOP 429, ok on 2nd try'],['Fri 23:00','Nightly','ok','alerts: 1 (recovery)']].map(r=>`<tr><td class="mono">${r[0]}</td><td style="text-align:left">${r[1]}</td><td><span class="pill ${r[2]==='ok'?'good':'warn'}">${r[2]}</span></td><td class="faint">${r[3]}</td></tr>`).join('')}</tbody></table></div></section>
+   <section class="card c6"><div class="ch"><h2>Goal & phase</h2></div>
+     <div class="fgrid"><div class="field"><label for="goal">Goal weight (lb)</label><input class="inp" id="goal" type="number" step="0.5" value="${STATE.goal}"></div>
+     <div class="field"><label for="phase-sel">Nutrition phase</label><select class="inp" id="phase-sel"><option>Cut</option><option>Maintenance</option><option>Muscle building</option><option>Competition prep</option></select></div></div>
+     <div class="row" style="margin-top:10px"><button class="btn sm" id="goal-save">Save goal</button><button class="btn sm" id="phase-prop">Propose phase change</button></div>
+     <p class="small faint" style="margin:10px 0 0">Phase changes are created as proposals and need passkey approval, like macro changes.</p></section>
+   <section class="card c6"><div class="ch"><h2>Training schedule</h2><span class="sub">sets default training/rest days</span></div>
+     <div class="tablewrap"><table class="t" style="min-width:0"><tbody>${[1,2,3,4,5,6,0].map(k=>`<tr><td style="width:44px">${WD[k]}</td><td style="text-align:left;white-space:normal" class="small">${sched[k].t}</td><td><select class="inp" data-sch="${k}" style="width:auto;padding:4px 8px" aria-label="${WD[k]} day type"><option value="training" ${sched[k].type==='training'?'selected':''}>Training</option><option value="rest" ${sched[k].type==='rest'?'selected':''}>Rest</option></select></td></tr>`).join('')}</tbody></table></div></section>
+   <section class="card c6"><div class="ch"><h2>Food preferences</h2><span class="sub">used by the coach; never hard-coded</span></div>
+     <div class="eyebrow" style="margin-bottom:6px">Likes</div><div class="chips" id="likes">${STATE.prefs.like.map((p,k)=>`<span class="chip">${p}<button data-pref="like:${k}" aria-label="Remove ${p}">×</button></span>`).join('')}</div>
+     <div class="eyebrow" style="margin:12px 0 6px">Dislikes</div><div class="chips">${STATE.prefs.dislike.map((p,k)=>`<span class="chip">${p}<button data-pref="dislike:${k}" aria-label="Remove ${p}">×</button></span>`).join('')}</div>
+     <div class="row" style="margin-top:12px"><input class="inp" id="pref-new" placeholder="Add a food or cuisine" style="flex:1;min-width:140px"><select class="inp" id="pref-kind" style="width:auto"><option value="like">Like</option><option value="dislike">Dislike</option></select><button class="btn sm" id="pref-add">Add</button></div></section>
+   <section class="card c6"><div class="ch"><h2>Uploads</h2><span class="sub">CSV ≤ 5 MB in the app · xlsx via the local import tool</span></div>
+     <div class="stack"><label class="btn" for="up-file" style="justify-self:start">${ico('up')}Choose Cronometer or training CSV</label><input type="file" id="up-file" accept=".csv,text/csv" hidden>
+     <div id="up-res" class="small muted">Files are validated, de-duplicated by checksum and staged for review before anything is written.</div></div></section>
+   <section class="card c12"><div class="ch"><h2>Privacy & export</h2></div>
+     <div class="grid" style="gap:12px">
+      <div class="c4"><div class="small"><b>Stored</b></div><div class="small muted">Your Cloudflare account (encrypted at rest) · nightly backup to R2 · weekly copy to your Mac.</div></div>
+      <div class="c4"><div class="small"><b>Claude can</b></div><div class="small muted">Read summaries, trends, targets, notes · create proposals, check-ins, action items, context. <b>Cannot</b> approve, delete, export or change settings.</div></div>
+      <div class="c4"><div class="small"><b>Never</b></div><div class="small muted">Third-party analytics · ads · sharing · health values in email subjects.</div></div>
+     </div>
+     <div class="row" style="margin-top:14px"><button class="btn" id="export">Export everything (ZIP)</button><button class="btn ghost danger" id="purge">Delete all data…</button></div></section>
+  </div>`;
+}
+
+/* ============================ overlays ============================ */
+function sheet(html){document.getElementById('overlay').innerHTML=`<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true">${html}</div></div>`;
+  document.getElementById('scrim').addEventListener('click',e=>{if(e.target.id==='scrim') closeSheet()});}
+function closeSheet(){document.getElementById('overlay').innerHTML=''}
+function weightSheet(){
+  let v=f1(days[TODAY].w||TREND[TODAY]);
+  sheet(`<h3>Log weight</h3><div class="small muted">${fmtD(TODAY)} · morning, fasted</div>
+   <div class="wnum"><button class="step" id="wm" aria-label="Minus 0.1">−</button><input id="wv" type="number" inputmode="decimal" step="0.1" value="${v}" aria-label="Weight in pounds"><button class="step" id="wp" aria-label="Plus 0.1">+</button></div>
+   <div class="row" style="justify-content:center;margin-bottom:16px"><span class="pill">lb</span><span class="small faint">7-day avg ${f1(TREND[TODAY])} lb</span></div>
+   <div class="row" style="justify-content:flex-end"><button class="btn ghost" id="wc">Cancel</button><button class="btn primary" id="ws">Save weight</button></div>`);
+  const inp=document.getElementById('wv');inp.focus();inp.select();
+  document.getElementById('wm').onclick=()=>inp.value=f1(+inp.value-0.1);document.getElementById('wp').onclick=()=>inp.value=f1(+inp.value+0.1);
+  document.getElementById('wc').onclick=closeSheet;
+  const save=()=>{const x=+inp.value;if(!(x>=80&&x<=400)){toast('Enter a weight between 80 and 400 lb.');return}saveWeight(x);closeSheet()};
+  document.getElementById('ws').onclick=save;inp.addEventListener('keydown',e=>{if(e.key==='Enter') save()});
+}
+function saveWeight(x){const old=days[TODAY].w;days[TODAY].w=r1(x);TREND=trendNow();render();toast(old!=null&&old!==r1(x)?`Corrected ${f1(old)} → ${f1(x)} lb (original kept in audit log)`:`Saved ${f1(x)} lb`)}
+function passkeySheet(onOk){
+  sheet(`<h3>Confirm approval</h3><div class="small muted">Approving creates target version v8, effective Mon 15 Mar.</div>
+   <div class="passkey" id="pk"><div class="face">${ico('face')}</div><div class="small">Use Face ID to approve</div></div>
+   <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn ghost" id="pkc">Cancel</button><button class="btn good" id="pkgo">Simulate Face ID</button></div>`);
+  document.getElementById('pkc').onclick=closeSheet;
+  document.getElementById('pkgo').onclick=()=>{const pk=document.getElementById('pk');pk.classList.add('ok');pk.querySelector('.small').textContent='Verified';setTimeout(()=>{closeSheet();onOk()},550)};
+}
+
+/* ============================ wiring ============================ */
+function render(){
+  renderNav();
+  const m=document.getElementById('main');
+  m.innerHTML={overview:pgOverview,nutrition:pgNutrition,recovery:pgRecovery,progress:pgProgress,coaching:pgCoaching,data:pgData}[page]();
+  wire();drawCharts();
+}
+function drawCharts(){({overview:chartsOverview,nutrition:chartsNutrition,recovery:chartsRecovery,progress:chartsProgress}[page]||(()=>{}))()}
+function wire(){
+  const $=id=>document.getElementById(id);
+  document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{const a=STATE.actions[+b.dataset.act];a.done=!a.done;render()});
+  document.querySelectorAll('[data-range]').forEach(b=>b.onclick=()=>{RANGE=b.dataset.range;render()});
+  if($('fc-toggle')) $('fc-toggle').onchange=e=>{STATE.phaseForecast=e.target.checked;render()};
+  // coaching
+  if($('demo-next')) $('demo-next').onclick=()=>{demoStep++;render();const c=$('chat');c.scrollTop=c.scrollHeight};
+  if($('demo-restart')) $('demo-restart').onclick=()=>{demoStep=1;render()};
+  if($('open-claude')) $('open-claude').onclick=()=>toast('In the real app this opens the HYBRID Coach page in Claude, ready for your Sunday check-in.');
+  if($('copy-pack')) $('copy-pack').onclick=()=>{const txt=`HYBRID weekly pack ${iso(WEEK[0])}..${iso(WEEK[6])}\ntrend ${r1(W.wAvg)} lb (${r1(W.wAvg-P.wAvg)}), kcal ${r10(W.k)} adh ${r0(W.adhK)}, protein ${r0(W.p)} g, fiber ${r0(W.fib)} g, recovery ${r0(W.rec)}% (base ${r0(BASE.rec)}), sleep ${r1(W.sleep)} h [synthetic]`;
+    (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast('Weekly pack copied'),()=>toast('Copy unavailable here. In the app this copies a Markdown pack.'))};
+  if($('p-approve')) $('p-approve').onclick=()=>passkeySheet(()=>{const p=STATE.proposal;p.status='approved';
+    TARGETS.push({v:8,from:ix(2027,3,15),phase:'cut',origin:'Approved proposal',T:{...p.prop.T},Rr:{...p.prop.Rr},note:'+40 g training-day carbs: fuel training during cut'});
+    STATE.journalExtra=[{d:'2027-03-14',t:'Training-day carbs +40 g · v8',dec:'Approved',ph:'Cut · week 3',why:p.why,prev:'v7 · 2,455 / 2,155',prop:`v8 · ${fmt(kcalOf(p.prop.T))} / ${fmt(kcalOf(p.prop.Rr))}`,exp:p.expect,fu:'2027-03-28',out:'<span class="pill">Pending: evaluated 28 Mar</span>'}];
+    render();toast('Approved. Targets v8 start Monday.')});
+  if($('p-reject')) $('p-reject').onclick=()=>{sheet(`<h3>Reject proposal</h3><div class="field" style="margin-top:12px"><label for="rj">Reason (saved to the journal)</label><textarea class="inp" id="rj" rows="3">I'd rather fix sleep first and re-check next week.</textarea></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn ghost" id="rjc">Cancel</button><button class="btn danger" id="rjo">Reject</button></div>`);
+    $('rjc').onclick=closeSheet;$('rjo').onclick=()=>{const why=$('rj').value;STATE.proposal.status='rejected';STATE.journalExtra=[{d:'2027-03-14',t:'Rejected: training-day carbs +40 g',dec:'Rejected',ph:'Cut · week 3',why:'Owner: '+why,prev:'v7',prop:'—',exp:'—',fu:'2027-03-21',out:'<span class="pill">No change applied · v7 active</span>'}];closeSheet();render();toast('Rejected. v7 stays active.')}};
+  if($('p-edit')) $('p-edit').onclick=()=>{const p=STATE.proposal;$('editbox').innerHTML=`<div class="fgrid" style="margin-top:14px">${[['T','c','Training carbs'],['T','p','Training protein'],['T','f','Training fat'],['Rr','c','Rest carbs']].map(([d,k,l])=>`<div class="field"><label for="e-${d}${k}">${l} (g)</label><input class="inp" type="number" step="5" id="e-${d}${k}" data-ed="${d}.${k}" value="${p.prop[d][k]}"></div>`).join('')}</div><p class="small faint">kcal and the safety check update as you type. Edited proposals are saved as yours.</p>`;
+    document.querySelectorAll('[data-ed]').forEach(inp=>inp.oninput=()=>{const[d,k]=inp.dataset.ed.split('.');const v=+inp.value;if(v>0){p.prop[d][k]=v;const keep=inp.id;render();$('p-edit').click();const el=$(keep);if(el) el.focus()}});};
+  if($('p-reset')) $('p-reset').onclick=()=>{TARGETS=TARGETS.filter(t=>t.v<8);STATE.journalExtra=[];proposalInit();render()};
+  // data
+  if($('w-save')) $('w-save').onclick=()=>{const x=+$('w-inline').value;if(x>=80&&x<=400) saveWeight(x);else toast('Enter a weight between 80 and 400 lb.')};
+  if($('sync-now')) $('sync-now').onclick=()=>{toast('Sync started: WHOOP, then recompute…');setTimeout(()=>toast('Sync complete · 3 records updated · no conflicts'),1300)};
+  document.querySelectorAll('[data-iss]').forEach(b=>b.onclick=()=>{const it=STATE.issues.find(x=>x.id==b.dataset.iss);it.res=b.dataset.r;render();toast(`${it.f} ${it.date}: ${b.dataset.r.toLowerCase()} (logged as a correction)`)});
+  document.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>toast(`${b.dataset.src}: settings open here in the real app.`));
+  document.querySelectorAll('[data-sch]').forEach(s=>s.onchange=()=>{STATE.schedule[s.dataset.sch].type=s.value;toast(`${WD[s.dataset.sch]} is now a ${s.value} day from next week. Past days keep their targets.`)});
+  if($('goal-save')) $('goal-save').onclick=()=>{const g=+$('goal').value;if(g>=100&&g<=250){STATE.goal=g;TREND=trendNow();render();toast(`Goal set to ${g} lb · forecast updated`)}};
+  if($('phase-prop')) $('phase-prop').onclick=()=>{const v=$('phase-sel').value;toast(v==='Cut'?'Already in a cut.':`Proposal created: phase → ${v}. Approve it in Coaching.`)};
+  document.querySelectorAll('[data-pref]').forEach(b=>b.onclick=()=>{const[k,i]=b.dataset.pref.split(':');STATE.prefs[k].splice(+i,1);render()});
+  if($('pref-add')) $('pref-add').onclick=()=>{const v=$('pref-new').value.trim();if(v){STATE.prefs[$('pref-kind').value].push(v);render()}};
+  if($('up-file')) $('up-file').onchange=e=>{const f=e.target.files[0];if(!f) return;const ok=/\.csv$/i.test(f.name)&&f.size<=5e6;
+    $('up-res').innerHTML=ok?`<span class="pill good">Staged</span> ${f.name} · ${(f.size/1024).toFixed(0)} KB · in the app: parsed with Total rows only, deduplicated by checksum, and shown as a summary before import.`:`<span class="pill bad">Rejected</span> Only .csv files up to 5 MB.`};
+  if($('export')) $('export').onclick=()=>toast('In the real app this builds a ZIP (JSON + CSV + SQLite) after passkey confirmation.');
+  if($('purge')) $('purge').onclick=()=>toast('Deleting everything needs your passkey and typing DELETE. Disabled in the prototype.');
+}
+document.getElementById('fab').onclick=weightSheet;
+function setDevice(ph){document.getElementById('stage').classList.toggle('phone',ph);document.getElementById('dev-phone').setAttribute('aria-pressed',ph);document.getElementById('dev-desktop').setAttribute('aria-pressed',!ph);requestAnimationFrame(drawCharts);try{localStorage.setItem('hybrid-dev',ph?'phone':'desktop')}catch(e){}}
+document.getElementById('dev-phone').onclick=()=>setDevice(true);document.getElementById('dev-desktop').onclick=()=>setDevice(false);
+let rz;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(drawCharts,120)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape') closeSheet()});
+try{if(localStorage.getItem('hybrid-dev')==='phone') document.getElementById('stage').classList.add('phone')}catch(e){}
+if(document.getElementById('stage').classList.contains('phone')){document.getElementById('dev-phone').setAttribute('aria-pressed','true');document.getElementById('dev-desktop').setAttribute('aria-pressed','false')}
+demoStep=demoScript().length;
+go(location.hash.slice(1)||'overview',false);
+</script>
+
+</html>

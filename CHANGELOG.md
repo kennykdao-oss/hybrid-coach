@@ -1,0 +1,16 @@
+# Changelog
+## 0.1.1: 2026-11-30 · Design direction
+- Prototype restyled to the chosen Logbook look with a Coach's Note home screen (D-024). Light by default with a dark mode; the PRD's dark-first preference is now a theme option.
+
+## 0.1.0: 2026-11-30 · Phase 2 (data foundation), part 1
+- Cloudflare Worker (Hono + Zod) with D1 schema `migrations/0001_init.sql`.
+- `/ingest/batch`: idempotent, chunked, audited ingestion with a cross-source conflict policy and an import review queue.
+- API: weight entry and correction, weight history with 7-day average, daily summary (day-correct targets, adherence, coverage, weekend-bias check), goal forecast, maintenance estimate with safety gates, goal/targets/training plan/day overrides, import issue resolution, full JSON export.
+- Analytics core (`src/analytics/`): pure, unit-tested.
+- Local import CLI (`python3 -m tools.hybrid_import`) for the PHAMISHED workbook, Cronometer Daily Summary CSV, and a private profile seed.
+- Tests: 31 server tests (vitest + node:sqlite D1 shim), 6 importer tests (pytest); synthetic fixtures only.
+- Verified end-to-end on real data in the local Workers runtime: 271 Cronometer days + 5,961 workbook records; 26 conflicts and 28 data-quality items queued for review; re-imports are no-ops.
+## 0.0.1: 2026-11-30 · Phase 0
+- Requirements assessment, historical audit (private), feasibility matrix, architecture, data model, security design, coaching instructions, example session, roadmap, test plan.
+- Interactive prototype (synthetic data).
+- Source files preserved read-only; probe scripts in `tools/spikes/`.

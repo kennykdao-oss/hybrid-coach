@@ -1,0 +1,23 @@
+# Real personal health data never enters git.
+private/
+*.xlsx
+*.xls
+*.csv
+!tests/fixtures/**/*.csv
+*.sqlite
+*.sqlite3
+*.db
+backups/
+
+# Secrets
+.env
+.env.*
+!.env.example
+.dev.vars
+.wrangler/
+
+# Build
+node_modules/
+dist/
+.DS_Store
+__pycache__/
