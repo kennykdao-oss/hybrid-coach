@@ -1,4 +1,10 @@
 # Changelog
+## 0.2.0: 2026-11-30 · Login + dashboard v1
+- Passkey (Face ID / Touch ID) login with one-time setup links; sessions; CSRF header; security headers.
+- Dashboard v1 in the Logbook design: Today, History (90 days / 1 year / everything), Review queue, Settings (devices, goal, export, sign out), quick weight log. Installable to the iPhone home screen.
+- `/api/home` aggregate for the Today screen.
+- Tests: 42 server tests; end-to-end browser test with a virtual authenticator.
+
 ## 0.1.2: 2026-11-30 · Infrastructure
 - Remote D1 database created in the owner's Cloudflare account; schema applied. Nothing deployed yet.
 
