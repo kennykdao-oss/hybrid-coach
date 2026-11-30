@@ -49,8 +49,10 @@ export function parseShortcutBody(body: string, tz: string) {
     const line = raw.trim(); if (!line) continue;
     const parts = line.split(";");
     if (parts.length < 3) { rejected.push(line.slice(0, 80)); continue; }
-    const field = FIELD[parts[0]!.trim().toLowerCase()], date = sampleDate(parts[1]!, tz), v = parseNumber(parts[2]!);
-    const val = field && v != null ? toCanonical(field, v, parts[3] ?? "") : null;
+    // The value may arrive as "2450" or, when the whole sample is inserted, as "2,450 kcal".
+    const m = /^\s*(-?[\d.,\s]*\d)\s*([^\d\s].*)?$/.exec(parts[2]!.replace(/\u00a0|\u202f/g, " "));
+    const field = FIELD[parts[0]!.trim().toLowerCase()], date = sampleDate(parts[1]!, tz), v = m ? parseNumber(m[1]!) : null;
+    const val = field && v != null ? toCanonical(field, v, (parts[3] ?? "").trim() || (m?.[2] ?? "")) : null;
     if (!field || !date || val == null || val < 0 || val > 50000) { rejected.push(line.slice(0, 80)); continue; }
     const d = days.get(date) ?? {};
     d[field] = (d[field] ?? 0) + val;                                            // multiple samples for one day add up

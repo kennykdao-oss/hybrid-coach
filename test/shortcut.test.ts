@@ -24,11 +24,11 @@ describe("shortcut parser", () => {
     const { days, rejected } = parseShortcutBody([
       "Dietary Energy;2026-11-29;10,000;kJ", "protein;2026-11-29;64,5;g", "fiber;2026-11-29;500;mg",
       "water;2026-11-29;16;fl oz", "water;2026-11-29;500;mL", "fat;2026-11-29;2;oz",
-      "steps;2026-11-29;9000;count", "kcal;yesterday;2000;kcal", "garbage",
+      "carbs;2026-11-29;1,200.5 g;", "carbs;2026-11-29;10 g;g", "steps;2026-11-29;9000;count", "kcal;yesterday;2000;kcal", "garbage",
     ].join("\n"), "America/New_York");
     const d = days.get("2026-11-29")!;
     expect(d.kcal).toBeCloseTo(2390.1, 1); expect(d.protein_g).toBe(64.5); expect(d.fiber_g).toBe(0.5);
-    expect(d.water_ml).toBeCloseTo(973.2, 1); expect(d.fat_g).toBeCloseTo(56.7, 1);
+    expect(d.carbs_g).toBeCloseTo(1210.5, 1); expect(d.water_ml).toBeCloseTo(973.2, 1); expect(d.fat_g).toBeCloseTo(56.7, 1);
     expect(rejected).toHaveLength(3);
   });
 });
