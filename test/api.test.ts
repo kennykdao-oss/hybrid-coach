@@ -141,4 +141,14 @@ describe("targets & summary", () => {
     expect(m.status).toBe("implausible");
     expect(m.reason).toMatch(/under-captured|energy availability/);
   });
+  it("dismiss-all closes issues without changing any data", async () => {
+    await call("POST", "/ingest/batch", batch("workbook", [nut("2026-01-04", 2600, { protein_g: 1700 })], sha("a"), 0, 1,
+      [{ local_date: "2026-01-04", field: "protein_g", raw_value: "1700", issue: "typo_suspected", proposed_value: "170" }]));
+    const before = env.DB.db.prepare("SELECT * FROM nutrition_day").get();
+    const r = await json(await call("POST", "/api/issues/dismiss-all"));
+    expect(r.body.dismissed).toBe(1);
+    expect((await json(await call("GET", "/api/issues"))).body.issues).toHaveLength(0);
+    expect(env.DB.db.prepare("SELECT * FROM nutrition_day").get()).toEqual(before);
+    expect(env.DB.db.prepare("SELECT status FROM import_issue").get().status).toBe("dismissed");
+  });
 });

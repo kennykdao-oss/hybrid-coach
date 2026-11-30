@@ -200,6 +200,18 @@ api.get("/issues", async c => {
 });
 api.get("/import-jobs", async c => c.json({ jobs: (await c.env.DB.prepare("SELECT id, source_id, file_name, file_sha256, started_at, finished_at, status FROM import_job ORDER BY started_at DESC LIMIT 50").all()).results }));
 
+// Close every open issue as reviewed without touching any data (flagged values stay excluded; conflicts keep the existing value).
+api.post("/issues/dismiss-all", async c => {
+  const db = c.env.DB, now = nowIso();
+  const n = await db.prepare("SELECT COUNT(*) n FROM import_issue WHERE status = 'open'").first<number>("n");
+  await db.batch([
+    db.prepare("UPDATE import_issue SET status = 'dismissed', resolved_at = ? WHERE status = 'open'").bind(now),
+    db.prepare("INSERT INTO correction (id, table_name, row_key, field, old_value, new_value, reason, actor, created_at) VALUES (?,?,?,?,?,?,?,?,?)")
+      .bind(ulid(), "import_issue", "*", "status", "open", "dismissed", `owner marked ${n ?? 0} items as reviewed; no data changed`, "owner", now),
+  ]);
+  return c.json({ ok: true, dismissed: n ?? 0 });
+});
+
 api.post("/issues/:id", async c => {
   const p = z.object({ action: z.enum(["accept", "keep", "exclude"]) }).safeParse(await c.req.json().catch(() => null));
   if (!p.success) return bad(c, "Send {action: 'accept'|'keep'|'exclude'}.");

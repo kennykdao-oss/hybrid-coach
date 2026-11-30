@@ -229,13 +229,16 @@ async function review(m) {
   const { issues } = await call("/api/issues");
   m.innerHTML = `<div class="head"><div><div class="eyebrow">IMPORTED HISTORY</div><h1>Review</h1></div></div>
     <p class="muted" style="max-width:60ch;margin-top:-6px">Nothing here changed your data automatically. Pick what's right; every choice is kept in the audit log.</p>
-    <section class="sec"><div class="sh"><h2>${issues.length} to review</h2></div>
+    <section class="sec"><div class="sh"><h2>${issues.length} to review</h2>${issues.length ? `<button class="btn sm" id="dismiss-all">Mark all as reviewed</button>` : ""}</div>
     ${issues.length ? `<div class="tablewrap"><table class="t"><tbody>${issues.map(i => `<tr id="i-${esc(i.id)}">
       <td style="width:110px" class="mono small">${esc(i.local_date ? fmtShort(i.local_date) + " " + i.local_date.slice(0, 4) : "—")}</td>
       <td><div><b>${esc(ISSUE_TEXT[i.issue] || i.issue)}</b> · ${esc(i.field)}</div><div class="small muted">${esc(i.detail || "")}${i.raw_value ? ` · recorded: ${esc(i.raw_value)}` : ""}${i.proposed_value && i.issue !== "conflict" ? ` · suggested: ${esc(i.proposed_value)}` : ""}</div>
         <div class="row" style="margin-top:8px">${i.proposed_value ? `<button class="btn sm primary" data-a="accept" data-id="${esc(i.id)}">${i.issue === "conflict" ? "Use the newer source" : i.issue === "partial_day" ? "Mark as partial" : "Use suggestion"}</button>` : ""}
         <button class="btn sm" data-a="keep" data-id="${esc(i.id)}">Keep as recorded</button><button class="btn sm ghost danger" data-a="exclude" data-id="${esc(i.id)}">Exclude</button></div></td></tr>`).join("")}</tbody></table></div>`
       : `<p class="muted">All clear.</p>`}</section>`;
+  $("#dismiss-all")?.addEventListener("click", async () => {
+    try { const r = await call("/api/issues/dismiss-all", { method: "POST" }); toast(`Marked ${r.dismissed} as reviewed. No data changed.`); if (state.home) state.home.open_issues = 0; route(); }
+    catch (e) { toast(e.message); } });
   m.querySelectorAll("[data-a]").forEach(b => b.addEventListener("click", async () => {
     b.disabled = true;
     try { await call(`/api/issues/${encodeURIComponent(b.dataset.id)}`, { method: "POST", body: { action: b.dataset.a } }); $(`#i-${CSS.escape(b.dataset.id)}`)?.remove(); toast("Saved"); if (state.home) state.home.open_issues = Math.max(0, state.home.open_issues - 1); }
