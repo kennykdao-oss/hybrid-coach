@@ -4,6 +4,7 @@
 - Server-side safety check on every proposal (protein, fat, carb and calorie floors; no back-to-back cuts).
 - Coach screen: pending proposals (now vs proposed), approve with Face ID or reject, weekly priorities, latest summary, decision journal.
 - Settings → Claude connector: setup steps, connected clients, disconnect.
+- HYBRID Coach page in Claude (private artifact): live 7-day strip, chat with the coach, weekly check-in; proposals link to HYBRID → Coach.
 - Coaching instructions updated to the real tool names. Tests: 74 server tests + browser E2E (consent → proposal → approval).
 
 ## 0.4.0: 2026-11-30 · iPhone Shortcut (Apple Health)

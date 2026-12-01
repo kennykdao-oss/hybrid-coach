@@ -1,0 +1,261 @@
+<title>HYBRID Coach</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* VOICE work: a coach's logbook, calm and exact (matches the HYBRID dashboard's Logbook look)
+   IDEA the training logbook page: ruled rows, a week drawn as seven columns, the coach's notes beneath
+   PICTURE the last 7 days as columns: calories against that day's target line, logging state, recovery dot
+   COLOUR HYBRID ground #EEF1EE / night #111513, ink, one teal accent, amber/green/red for state only
+   TYPE Inter Tight for text and figures, JetBrains Mono for dates and small figures
+   LAYOUT laptop: title + week figures across the top, week strip full width, chat with prompts beside; phone: title, strip, prompts, chat */
+:root{color-scheme:light dark;--bg:light-dark(#EEF1EE,#111513);--surface:light-dark(#FFFFFF,#1A1F1C);--surface2:light-dark(#E3E8E4,#222925);--line:light-dark(#CDD4CE,#2C3530);--line2:light-dark(#B9C2BB,#3A453F);--ink:light-dark(#1A1F1C,#E6EBE7);--muted:light-dark(#4D5751,#9AA59E);--accent:light-dark(#0F766E,#3FB8A9);--accent-ink:light-dark(#FFFFFF,#06201D);--soft:light-dark(rgba(15,118,110,.10),rgba(63,184,169,.14));--good:light-dark(#2F7D4F,#4CC27E);--warn:light-dark(#9A6100,#E0B04A);--bad:light-dark(#B3261E,#F07167)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Inter Tight",system-ui,-apple-system,sans-serif;margin:0;overflow-x:clip;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1180px;margin:0 auto;padding-block:24px 40px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px 28px;flex-wrap:wrap;padding-bottom:14px;border-bottom:2px solid var(--ink)}
+h1{font-size:clamp(32px,5vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0}
+h1 i{font-style:normal;color:var(--accent)}
+.sub{color:var(--muted);margin:6px 0 0;font-size:15px}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,auto));gap:4px 26px}
+.fig{display:grid;gap:1px}
+.fig b{font-size:24px;font-weight:600;letter-spacing:-.01em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.fig span{font-size:13px;color:var(--muted)}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;padding:18px 0 14px;border-bottom:1px solid var(--line)}
+.day{display:grid;grid-template-rows:auto 150px auto auto;gap:6px;text-align:center}
+.day .d{font-size:13px;color:var(--muted)}
+.day.today .d{color:var(--accent);font-weight:600}
+.col{position:relative;border-radius:8px;background:var(--surface2);overflow:hidden}
+.bar{position:absolute;left:18%;right:18%;bottom:0;border-radius:6px 6px 0 0;background:var(--accent)}
+.bar.part{background:transparent;border:2px solid var(--accent);border-bottom:0}
+.tgt{position:absolute;left:6%;right:6%;border-top:2px dashed var(--ink);opacity:.55}
+.none{position:absolute;inset:auto 0 42% 0;font-size:13px;color:var(--muted)}
+.day .k{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.day .r{font-size:13px;color:var(--muted);white-space:nowrap}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:1px;background:var(--line2)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--muted);padding:10px 0 0}
+.legend i{display:inline-block;width:14px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--accent)}
+.legend i.p{background:transparent;border:2px solid var(--accent)}
+.legend i.t{height:0;border-top:2px dashed var(--ink);border-radius:0;vertical-align:3px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px;padding-top:22px}
+.side{display:grid;gap:18px;align-content:start}
+.sec{border-top:2px solid var(--ink);padding-top:10px}
+.sec h2{font-size:15px;margin:0 0 10px;font-weight:600}
+.chip{display:block;width:100%;text-align:left;padding:11px 12px;margin-bottom:8px;border:1px solid var(--line2);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:15px;cursor:pointer;min-height:44px}
+.chip:hover{border-color:var(--accent)}
+.chip.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.chip:disabled{opacity:.5;cursor:default}
+.note{font-size:14px;color:var(--muted);margin:0}
+.chat{display:grid;gap:14px;align-content:start;min-height:280px}
+.msg{max-width:720px;padding:12px 14px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
+.msg.me{justify-self:end;background:var(--soft);border-color:transparent;max-width:560px}
+.msg p{margin:0 0 8px}.msg p:last-child{margin:0}
+.msg ul{margin:0 0 8px;padding-left:20px}
+.msg .who{font-size:13px;color:var(--muted);margin-bottom:4px}
+.act{font-size:13px;color:var(--muted);margin-top:8px;display:grid;gap:2px}
+.act div::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-right:7px;vertical-align:2px}
+.card{border:1px solid var(--accent);border-radius:12px;padding:12px 14px;background:var(--soft)}
+.card a{color:var(--accent);font-weight:600}
+.empty{color:var(--muted);font-size:15px;padding:18px 0}
+form{display:flex;gap:8px;margin-top:16px;position:sticky;bottom:0;padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px));background:var(--bg)}
+textarea{flex:1;resize:none;font:inherit;font-size:16px;padding:11px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--surface);color:var(--ink);min-height:46px;max-height:160px}
+.btn{border:0;border-radius:10px;padding:0 18px;min-height:46px;font:inherit;font-weight:600;background:var(--accent);color:var(--accent-ink);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line2)}
+.banner{padding:12px 14px;border:1px solid var(--warn);border-radius:10px;margin-top:16px;font-size:15px}
+@media(max-width:860px){.main{grid-template-columns:minmax(0,1fr)}.side{order:-1}.figs{grid-template-columns:repeat(2,minmax(0,auto))}}
+@media(max-width:600px){.week{gap:4px}.day{grid-template-rows:auto 110px auto auto}.day .k{font-size:12.5px}.day .r{font-size:11.5px}.fig b{font-size:20px}}
+@media(prefers-reduced-motion:no-preference){.bar{transition:height .5s ease}}
+</style>
+
+<div class="wrap">
+  <header class="head">
+    <div><h1>HYBR<i>I</i>D Coach</h1><p class="sub" id="status">Connecting to HYBRID…</p></div>
+    <div class="figs" id="figs" aria-live="polite"></div>
+  </header>
+  <section aria-label="Last 7 days">
+    <div class="week" id="week"></div>
+    <div class="legend"><span><i></i>Logged day</span><span><i class="p"></i>Partial or so far today</span><span><i class="t"></i>That day's target</span><span><span class="dot" style="background:var(--good)"></span>Recovery</span></div>
+  </section>
+  <div class="banner" id="banner" hidden></div>
+  <div class="main">
+    <section aria-label="Conversation">
+      <div class="chat" id="chat"><p class="empty" id="empty">Ask anything about your nutrition, recovery or this week. Your coach reads your HYBRID data and can propose new targets; nothing changes until you approve with Face ID in HYBRID.</p></div>
+      <form id="f"><textarea id="q" rows="1" placeholder="Message your coach" aria-label="Message your coach"></textarea><button class="btn" id="send" type="submit">Send</button><button class="btn ghost" id="stop" type="button" hidden>Stop</button></form>
+    </section>
+    <aside class="side">
+      <div class="sec"><h2>Start here</h2>
+        <button class="chip primary" data-q="Run my weekly review.">Weekly check-in</button>
+        <button class="chip" data-q="How did this week go? Keep it short.">How's my week going?</button>
+        <button class="chip" data-q="I'm eating out tonight. Give me a plan that fits today's targets based on what I've logged so far.">Eating out tonight</button>
+        <button class="chip" data-q="Is my weight trend on track for my goal? What, if anything, should change?">Am I on track?</button>
+        <button class="chip" data-q="Look at my recovery and sleep this week against my baseline. Anything nutrition-related to adjust?">Recovery and sleep</button>
+      </div>
+      <div class="sec"><h2>How approvals work</h2><p class="note">Your coach can only propose. Proposals wait in <a href="https://hybrid.kennykdao.workers.dev/#coach">HYBRID → Coach</a>, where approving needs Face ID. HYBRID refuses anything below your safety floors.</p></div>
+    </aside>
+  </div>
+</div>
+
+<script>
+{
+const S = "HYBRID", HYBRID_URL = "https://hybrid.kennykdao.workers.dev/#coach";
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const n0 = v => (v == null ? "—" : Math.round(v).toLocaleString("en-US"));
+const n1 = v => (v == null ? "—" : (Math.round(v * 10) / 10).toFixed(1));
+const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const wd = iso => WD[new Date(iso + "T12:00:00Z").getUTCDay()];
+let mcp = null, sample = null, instructions = null, turns = [], ctl = null, busy = false;
+
+const MCP_COPY = { server_not_connected: "Add HYBRID in claude.ai Settings → Connectors (name it exactly HYBRID).", needs_reauth: "Reconnect HYBRID in claude.ai Settings → Connectors.",
+  selection_required: "You have more than one connector named HYBRID; choose one when Claude asks.", not_in_manifest: "HYBRID access is turned off for this page. Turn it on in the page's permissions.",
+  blocked_by_policy: "Your organization blocks this HYBRID tool.", server_unavailable: "HYBRID didn't answer. Try again in a moment.", not_granted: "This page can't use connectors here." };
+const SAMPLE_COPY = { not_granted: "Allow this page to use Claude to chat with your coach.", sampling_disabled: "Claude isn't available for this account.", rate_limited: "You've hit a usage limit. Try again later.",
+  session_expired: "Sign in to Claude again.", refused: "Claude declined that one. Try rephrasing.", tools_unavailable: "This Claude app can't run the coach's data tools. Try claude.ai in a browser.",
+  prompt_too_large: "The conversation got too long. Reload the page to start fresh.", empty_completion: "No answer came back. Try asking differently." };
+const banner = t => { const b = $("#banner"); b.textContent = t || ""; b.hidden = !t; };
+
+// ---------- the week strip (live from HYBRID, computed there) ----------
+function renderOverview(h) {
+  const tw = h.this_week || {}, rec = h.recovery, cov = tw.coverage || {};
+  $("#status").textContent = `Synced with HYBRID · today is ${wd(h.today)} ${h.today.slice(5).replace("-", "/")}`;
+  const figs = [
+    h.weight?.trend_lb != null ? [`${n1(h.weight.trend_lb)} lb`, h.weight.to_goal_lb != null ? `trend · ${n1(Math.abs(h.weight.to_goal_lb))} lb to goal` : "7-day trend"]
+      : [`${n1(h.weight?.latest_lb)} lb`, h.weight?.latest_date ? `latest weigh-in, ${wd(h.weight.latest_date)}` : "no recent weigh-ins"],
+    [cov.counted >= 3 ? `${n0(tw.kcal_avg)}` : "—", cov.counted >= 3 ? (tw.kcal_target_avg != null ? `kcal avg vs ${n0(tw.kcal_target_avg)} target` : "kcal avg, last week") : `kcal avg (${cov.counted ?? 0} full day${cov.counted === 1 ? "" : "s"} logged)`],
+    [`${tw.protein_days_hit ?? 0}/${tw.protein_days_scored ?? 0}`, "protein days hit"],
+    [rec?.avg7?.score != null ? `${n0(rec.avg7.score)}%` : "—", rec?.baseline90?.score != null ? `recovery vs ${n0(rec.baseline90.score)}% usual` : "recovery, 7 days"],
+  ];
+  $("#figs").innerHTML = figs.map(([v, l]) => `<div class="fig"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+  const days = (h.logbook || []).slice().reverse();
+  const max = Math.max(1, ...days.map(d => Math.max(d.kcal ?? 0, d.target_kcal ?? 0))) * 1.08;
+  $("#week").innerHTML = days.map(d => {
+    const logged = d.kcal != null, part = logged && !["complete", "estimated", "corrected"].includes(d.completeness);
+    const rc = d.recovery == null ? "var(--line2)" : d.recovery >= 67 ? "var(--good)" : d.recovery >= 34 ? "var(--warn)" : "var(--bad)";
+    return `<div class="day ${d.date === h.today ? "today" : ""}"><div class="d mono">${esc(wd(d.date))} ${esc(+d.date.slice(8))}</div>
+      <div class="col" title="${esc(d.date)}">${logged ? `<div class="bar ${part ? "part" : ""}" style="height:${(d.kcal / max) * 100}%"></div>` : `<div class="none">not logged</div>`}
+        ${d.target_kcal ? `<div class="tgt" style="bottom:${(d.target_kcal / max) * 100}%"></div>` : ""}</div>
+      <div class="k">${logged ? n0(d.kcal) : "—"}</div><div class="r"><span class="dot" style="background:${rc}"></span>${d.recovery != null ? n0(d.recovery) + "%" : "—"}</div></div>`;
+  }).join("");
+}
+
+// ---------- chat rendering (model text is escaped, then given minimal formatting) ----------
+function fmt(t) {
+  const lines = esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").split("\n");
+  let html = "", list = false;
+  for (const l of lines) {
+    const m = /^\s*[-•*]\s+(.*)$/.exec(l);
+    if (m) { if (!list) { html += "<ul>"; list = true; } html += `<li>${m[1]}</li>`; continue; }
+    if (list) { html += "</ul>"; list = false; }
+    if (l.trim()) html += `<p>${l.replace(/^#+\s*/, "")}</p>`;
+  }
+  return html + (list ? "</ul>" : "");
+}
+function bubble(role, text) {
+  $("#empty")?.remove();
+  const el = document.createElement("div"); el.className = "msg" + (role === "user" ? " me" : "");
+  el.innerHTML = role === "user" ? `<p>${esc(text)}</p>` : `<div class="who">Coach</div><div class="body"><p>Thinking…</p></div><div class="act"></div>`;
+  $("#chat").append(el); el.scrollIntoView({ block: "end", behavior: "smooth" });
+  return el;
+}
+
+// ---------- HYBRID tools offered to Claude (each runs here, as the viewer, through the connector) ----------
+const date = { type: "string", description: "YYYY-MM-DD" };
+const mac = { type: "object", required: ["protein_g", "carbs_g", "fat_g"], properties: { protein_g: { type: "number" }, carbs_g: { type: "number" }, fat_g: { type: "number" }, fiber_g: { type: "number" }, water_ml: { type: "number" } } };
+const TOOLS = [
+  ["get_overview", "Today screen: weight trend, this week vs last (coverage, averages, adherence), last 7 days, recovery vs 90-day baseline, goal forecast.", {}, "Reading your week"],
+  ["get_daily_log", "Per-day intake vs target with completeness and adherence, plus coverage and weekend bias. Default last 14 days, max 92.", { from: date, to: date }, "Reading your daily log"],
+  ["get_weight_trend", "Weigh-ins with 7-day averages (lb) and the goal forecast.", { days: { type: "integer" } }, "Checking your weight trend"],
+  ["get_maintenance_estimate", "Maintenance estimate from intake and trend weight; refuses when data is incomplete. Never override a refusal.", { from: date, to: date }, "Estimating maintenance"],
+  ["get_targets", "Current training/rest targets, recent target history, goal, phase, training plan, profile and food preferences.", {}, "Reading your targets"],
+  ["get_recovery", "Per-day WHOOP recovery, HRV, RHR, sleep, strain and workouts.", { days: { type: "integer" } }, "Reading recovery and sleep"],
+  ["get_data_quality", "Logging coverage for 7/14/28 days, open import issues, when each source last synced. Check before conclusions.", {}, "Checking data quality"],
+  ["get_coaching_history", "Past proposals and decisions, summaries, open action items, check-ins, saved context.", { limit: { type: "integer" }, include_historical: { type: "boolean" } }, "Reading coaching history"],
+  ["create_macro_proposal", "Propose new training/rest targets (grams). HYBRID safety-checks it; it waits for the athlete's Face ID approval in HYBRID → Coach.", { effective_from: date, training: mac, rest: mac, rationale: { type: "string" }, evidence: { type: "string" }, is_formal_review: { type: "boolean" } }, "Drafting a proposal", ["training", "rest", "rationale"]],
+  ["save_coaching_summary", "Save the final summary of this session to the coaching journal.", { summary: { type: "string" }, week_start: date }, "Saving the summary", ["summary"]],
+  ["create_action_items", "Add 1–5 measurable priorities for the week.", { items: { type: "array", items: { type: "object", required: ["text"], properties: { text: { type: "string" }, due_date: date } } }, week_start: date }, "Adding priorities", ["items"]],
+  ["record_checkin", "Record check-in answers (energy, hunger, training_quality, sleep_quality, stress, each 1–5) and notes.", { date, energy: { type: "integer" }, hunger: { type: "integer" }, training_quality: { type: "integer" }, sleep_quality: { type: "integer" }, stress: { type: "integer" }, notes: { type: "string" } }, "Recording your check-in"],
+  ["save_coaching_context", "Remember a durable fact (event, preference, response to a change, constraint).", { kind: { type: "string", enum: ["event", "preference", "response_to_intervention", "constraint", "other"] }, title: { type: "string" }, body: { type: "string" }, start_date: date, end_date: date }, "Remembering that", ["kind", "title"]],
+];
+function sampleTools(el) {
+  return TOOLS.map(([name, description, properties, label, required]) => ({ name, description, inputSchema: { type: "object", properties, ...(required ? { required } : {}) },
+    async execute(input, { signal }) {
+      const line = document.createElement("div"); line.textContent = label + "…"; el.querySelector(".act").append(line);
+      try {
+        const r = await mcp.callTool(S, name, input, { signal });
+        line.textContent = label;
+        const p = r.payload;
+        if (name === "create_macro_proposal" && p?.status === "pending_owner_approval") proposalCard(el, p);
+        if (name === "get_overview" && p) renderOverview(p);
+        return p ?? r.content;
+      } catch (e) { line.textContent = label + " (failed)"; throw new Error(MCP_COPY[e.code] || e.message || "HYBRID tool failed"); }
+    } }));
+}
+function proposalCard(el, p) {
+  const c = document.createElement("div"); c.className = "card"; c.style.marginTop = "10px";
+  c.innerHTML = `<b>Proposal waiting for you</b><p class="note" style="margin:4px 0 6px">New targets would start ${esc(p.effective_from)}. Nothing changes until you approve.</p><a href="${HYBRID_URL}">Review in HYBRID → Coach</a>`;
+  el.append(c);
+}
+
+async function rules() {
+  if (!instructions) instructions = (await mcp.callTool(S, "get_coaching_instructions", {})).payload?.instructions;
+  const today = new Date().toLocaleDateString("en-CA");
+  return `You are the athlete's HYBRID coach, chatting with them in the HYBRID Coach page. Today is ${wd(today)} ${today}.
+Follow these coaching instructions exactly (they mention tools by name; your tools are the HYBRID tools offered here):
+
+${instructions}
+
+How this chat works:
+- Call HYBRID tools for every number and quote them; never do arithmetic yourself. Missing days are unknown, never zero.
+- Replies are read on a phone: short paragraphs and "- " bullets, **bold** for key numbers, under 180 words unless you are running the weekly review.
+- For the weekly review, follow section 6: overview first, then ask your follow-up questions and wait for answers before finalising.
+- If you propose targets, say plainly it is waiting for their Face ID approval in HYBRID → Coach. Never say targets changed.`;
+}
+
+async function ask(text) {
+  if (busy || !text.trim()) return;
+  if (!mcp || !sample) { banner("The coach needs Claude and the HYBRID connector, which aren't available in this view."); return; }
+  busy = true; banner(""); $("#send").hidden = true; $("#stop").hidden = false;
+  document.querySelectorAll(".chip").forEach(b => (b.disabled = true));
+  bubble("user", text); turns.push({ role: "user", content: text });
+  const el = bubble("assistant"), body = el.querySelector(".body");
+  ctl = new AbortController();
+  try {
+    const r = await rules();
+    const { text: answer, truncated } = await sample([{ role: "user", content: r }, ...turns.slice(-12)], {
+      tools: sampleTools(el), signal: ctl.signal, onText: ({ text: t }) => { body.innerHTML = fmt(t); } });
+    body.innerHTML = fmt(answer) + (truncated ? `<p class="note">(cut short; ask me to continue)</p>` : "");
+    turns.push({ role: "assistant", content: answer });
+  } catch (e) {
+    if (e?.text) body.innerHTML = fmt(e.text); else body.innerHTML = "";
+    if (e?.code !== "cancelled") { const m = SAMPLE_COPY[e?.code] || MCP_COPY[e?.code] || "Something interrupted the answer. Try again."; body.insertAdjacentHTML("beforeend", `<p class="note">${esc(m)}</p>`); }
+    if (!e?.text) turns.pop();
+  } finally {
+    busy = false; $("#send").hidden = false; $("#stop").hidden = true; document.querySelectorAll(".chip").forEach(b => (b.disabled = false));
+  }
+}
+
+$("#f").addEventListener("submit", e => { e.preventDefault(); const q = $("#q"); const t = q.value; q.value = ""; q.style.height = ""; ask(t); });
+$("#q").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#f").requestSubmit(); } });
+$("#q").addEventListener("input", e => { e.target.style.height = ""; e.target.style.height = Math.min(160, e.target.scrollHeight) + "px"; });
+$("#stop").addEventListener("click", () => ctl?.abort());
+document.querySelectorAll(".chip").forEach(b => b.addEventListener("click", () => ask(b.dataset.q)));
+
+(async () => {
+  const c = window.claude;
+  [mcp, sample] = c?.use ? await Promise.all([c.use("mcp"), c.use("sample")]) : [null, null];
+  if (!mcp) { $("#status").textContent = "Open this page in Claude with the HYBRID connector added."; return; }
+  if (!sample) banner("Chat needs Claude, which isn't available in this view. Your week still shows above.");
+  mcp.watchTool(S, "get_overview", null, ev => {
+    if (ev.type === "data" && ev.result.payload) renderOverview(ev.result.payload);
+    else if (ev.type === "error") {
+      const m = MCP_COPY[ev.error.code];
+      if (["needs_reauth", "server_not_connected", "blocked_by_policy", "approval_required", "not_in_manifest"].includes(ev.error.code)) { $("#week").innerHTML = ""; $("#figs").innerHTML = ""; }
+      $("#status").textContent = m || "Couldn't load your week from HYBRID.";
+    }
+  }, { cache: { staleTime: 60_000, gcTime: 600_000 }, refetchInterval: 300_000 });
+})();
+}
+</script>
