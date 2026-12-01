@@ -359,3 +359,52 @@ api.get("/home", async c => {
     this_week: thisWeek, last_week: lastWeek, logbook, forecast, recovery, open_issues: openIssues ?? 0,
   });
 });
+
+// ---------------- one day in detail (tap a day in the logbook) ----------------
+const NUT_LABELS: [string, string, string][] = [["kcal", "Calories", "kcal"], ["protein_g", "Protein", "g"], ["carbs_g", "Carbs", "g"], ["fat_g", "Fat", "g"],
+  ["fiber_g", "Fiber", "g"], ["water_ml", "Water", "mL"], ["sat_fat_g", "Saturated fat", "g"], ["sodium_mg", "Sodium", "mg"], ["alcohol_g", "Alcohol", "g"]];
+api.get("/day/:date", async c => {
+  const date = c.req.param("date"), t = today(c.env);
+  if (!isIsoDate(date) || date > t) return bad(c, "Use a past or current date (YYYY-MM-DD).");
+  const db = c.env.DB;
+  const [n, versions, plan, ov, w, metrics, cyc, rec, sleeps, wos] = await Promise.all([
+    db.prepare("SELECT * FROM nutrition_day WHERE local_date = ?").bind(date).first<any>(), loadTargetVersions(db), planOn(db, date),
+    db.prepare("SELECT day_type FROM day_override WHERE local_date = ?").bind(date).first<any>(), effectiveWeights(db, A.addDays(date, -13), date),
+    db.prepare("SELECT metric, value FROM daily_metric WHERE local_date = ?").bind(date).all<any>(),
+    db.prepare("SELECT strain, kilojoule, avg_hr, max_hr, step_count FROM whoop_cycle WHERE local_date = ? AND score_state = 'SCORED' ORDER BY start_at DESC LIMIT 1").bind(date).first<any>(),
+    db.prepare(`SELECT r.recovery_score, r.hrv_ms, r.rhr, r.spo2, r.skin_temp_c FROM whoop_recovery r LEFT JOIN whoop_sleep s ON s.id = r.sleep_id LEFT JOIN whoop_cycle c ON c.id = r.cycle_id
+      WHERE r.score_state = 'SCORED' AND COALESCE(s.local_date, c.local_date) = ? LIMIT 1`).bind(date).first<any>(),
+    db.prepare("SELECT nap, asleep_ms, need_ms, light_ms, sws_ms, rem_ms, awake_ms, performance_pct, efficiency_pct, respiratory_rate FROM whoop_sleep WHERE local_date = ? AND score_state = 'SCORED'").bind(date).all<any>(),
+    db.prepare("SELECT sport_name, start_at, end_at, strain, avg_hr, max_hr, kilojoule, distance_m FROM whoop_workout WHERE local_date = ? ORDER BY start_at").bind(date).all<any>()]);
+  const dayType = A.dayTypeFor(date, plan, ov?.day_type);
+  const tg = A.targetFor(versions, date, dayType) as Record<string, number | null> | null;
+  const round = (v: number | null | undefined, d = 0) => (v == null ? null : Math.round(v * 10 ** d) / 10 ** d);
+  const nutrients = NUT_LABELS.filter(([k]) => n?.[k] != null || tg?.[k] != null).map(([k, label, unit]) => {
+    const v = n?.[k] ?? null, target = tg?.[k] ?? null;
+    return { key: k, label, unit, value: round(v, k === "kcal" || k.endsWith("_ml") || k.endsWith("_mg") ? 0 : 1), target: round(target), pct_of_target: v != null && target ? Math.round((v / target) * 100) : null };
+  });
+  const p = n?.protein_g, cb = n?.carbs_g, f = n?.fat_g;
+  const macroKcal = p != null && cb != null && f != null ? 4 * p + 4 * cb + 9 * f : null;
+  const split = macroKcal ? { protein_pct: Math.round((4 * p * 100) / macroKcal), carbs_pct: Math.round((4 * cb * 100) / macroKcal), fat_pct: Math.round((9 * f * 100) / macroKcal) } : null;
+  const roll = A.rollingAverage(w, date, date)[0]?.avg ?? (w.length ? w[w.length - 1]!.kg : null);
+  const weighIn = w.find(x => x.date === date);
+  const h = (ms: number | null | undefined) => (ms == null ? null : Math.round(ms / 360_000) / 10);
+  const main = sleeps.results.find(s => !s.nap), naps = sleeps.results.filter(s => s.nap);
+  const metric = (m: string) => metrics.results.find(x => x.metric === m)?.value ?? null;
+  const dates = { prev: A.addDays(date, -1), next: date < t ? A.addDays(date, 1) : null };
+  return c.json({
+    date, today: date === t, day_type: dayType, ...dates,
+    nutrition: n ? { completeness: n.completeness, source: n.primary_source_id, nutrients, energy_split: split,
+      protein_g_per_kg: p != null && roll ? round(p / roll, 1) : null } : { completeness: null, nutrients, energy_split: null, protein_g_per_kg: null },
+    weight: { weigh_in_lb: weighIn ? A.round(kgToLb(weighIn.kg)) : null, avg7_lb: roll ? A.round(kgToLb(roll)) : null },
+    activity: { steps: cyc?.step_count ?? metric("steps"), strain: round(cyc?.strain, 1), energy_kcal_est: cyc?.kilojoule != null ? Math.round(cyc.kilojoule / 4.184) : null,
+      avg_hr: round(cyc?.avg_hr), max_hr: round(cyc?.max_hr),
+      workouts: wos.results.map(x => ({ sport: x.sport_name, minutes: x.start_at && x.end_at ? Math.round((Date.parse(x.end_at) - Date.parse(x.start_at)) / 60000) : null,
+        strain: round(x.strain, 1), avg_hr: round(x.avg_hr), max_hr: round(x.max_hr), kcal_est: x.kilojoule != null ? Math.round(x.kilojoule / 4.184) : null,
+        distance_km: x.distance_m != null ? round(x.distance_m / 1000, 2) : null, training: !NON_TRAINING.has(x.sport_name) })) },
+    recovery: rec ? { score: round(rec.recovery_score), hrv_ms: round(rec.hrv_ms), rhr: round(rec.rhr), spo2: round(rec.spo2, 1), skin_temp_c: round(rec.skin_temp_c, 1) } : null,
+    sleep: main ? { asleep_h: h(main.asleep_ms), need_h: h(main.need_ms), performance_pct: round(main.performance_pct), efficiency_pct: round(main.efficiency_pct),
+      stages_h: { light: h(main.light_ms), deep: h(main.sws_ms), rem: h(main.rem_ms), awake: h(main.awake_ms) }, naps: naps.length, nap_h: h(naps.reduce((a, s) => a + (s.asleep_ms ?? 0), 0) || null) }
+      : (metric("sleep_hours") != null ? { asleep_h: metric("sleep_hours") } : null),
+  });
+});

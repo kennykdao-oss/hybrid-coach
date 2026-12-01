@@ -152,3 +152,21 @@ describe("targets & summary", () => {
     expect(env.DB.db.prepare("SELECT status FROM import_issue").get().status).toBe("dismissed");
   });
 });
+
+describe("day detail", () => {
+  it("returns nutrients vs target, energy split, and empty sections as null (never zero)", async () => {
+    const t = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+    await call("POST", "/api/targets", { effective_from: t, training: { protein_g: 160, carbs_g: 280, fat_g: 75 }, rest: { protein_g: 160, carbs_g: 220, fat_g: 75 } });
+    await call("POST", "/ingest/batch", batch("manual", [nut(t, 2000, { protein_g: 150, carbs_g: 200, fat_g: 60, fiber_g: 25 })], sha("d")));
+    const d = await json(await call("GET", `/api/day/${t}`));
+    expect(d.status).toBe(200);
+    const k = d.body.nutrition.nutrients.find((x: any) => x.key === "kcal"), pr = d.body.nutrition.nutrients.find((x: any) => x.key === "protein_g");
+    expect(pr).toMatchObject({ value: 150, target: 160, pct_of_target: 94 });
+    expect(k.target).toBeGreaterThan(0);
+    expect(d.body.nutrition.energy_split).toEqual({ protein_pct: 31, carbs_pct: 41, fat_pct: 28 });
+    expect(d.body.recovery).toBeNull(); expect(d.body.activity.steps).toBeNull(); expect(d.body.next).toBeNull();
+    const empty = await json(await call("GET", `/api/day/2026-01-01`));
+    expect(empty.body.nutrition.completeness).toBeNull();
+    expect((await call("GET", "/api/day/2999-01-01")).status).toBe(400);
+  });
+});

@@ -103,11 +103,47 @@ function logRow(d, isToday) {
   const wk = (d.workouts || []).map(w => `${w.sport || "workout"}${w.strain != null ? " " + f1(w.strain) : ""}`).join(", ");
   const extra = [d.protein_g != null ? `${f0(d.protein_g)} g protein` : null, d.sleep_hours != null ? `slept ${f1(d.sleep_hours)} h` : null,
     d.strain != null ? `strain ${f1(d.strain)}` : null, wk || null, d.walks ? `${d.walks} walk${d.walks > 1 ? "s" : ""}` : null, d.steps != null ? `${f0(d.steps)} steps` : null].filter(Boolean).join(" · ");
-  return `<div class="log"><div><div class="dn">${dObj(d.date).getUTCDate()}</div><div class="lwd ${isToday ? "now" : ""}">${WD[dObj(d.date).getUTCDay()].toUpperCase()}</div></div>
+  return `<div class="log tap" role="button" tabindex="0" data-day="${esc(d.date)}" aria-label="Open ${esc(fmtLong(d.date))}"><div><div class="dn">${dObj(d.date).getUTCDate()}</div><div class="lwd ${isToday ? "now" : ""}">${WD[dObj(d.date).getUTCDay()].toUpperCase()}</div></div>
     <div><div class="top"><span><b style="font-weight:500">${d.weight_lb != null ? f1(d.weight_lb) : "—"}</b> ${d.weight_delta_lb != null ? `<span class="${d.weight_delta_lb <= 0 ? "down" : "up"}">${d.weight_delta_lb > 0 ? "+" : ""}${f1(d.weight_delta_lb)}</span>` : ""}</span>${d.recovery != null ? `<span class="${d.recovery < 34 ? "up" : "muted"}">REC ${f0(d.recovery)}%</span>` : ""}<span class="tag">${esc(d.day_type)}</span></div>
     <div class="lbar">${k != null ? `<span class="${open ? "dash" : ""}" style="width:${Math.min(100, (k / sc) * 100)}%"></span>` : ""}${tk ? `<i style="left:${(tk / sc) * 100}%"></i>` : ""}</div>
     <div class="cap">${esc(cap)}${extra ? " · " + esc(extra) : ""}</div></div></div>`;
 }
+
+// ---------------- one day in detail ----------------
+const pctBar = (pct, cls = "") => `<span class="pbar ${cls}"><span style="width:${Math.min(100, (pct ?? 0) / 1.3)}%"></span><i style="left:${100 / 1.3}%"></i></span>`;
+async function daySheet(date) {
+  sheet(`<p class="muted">Loading ${esc(fmtLong(date))}…</p>`);
+  let d; try { d = await call(`/api/day/${encodeURIComponent(date)}`); } catch (e) { sheet(`<p class="err">${esc(e.message)}</p>`); return; }
+  const N = d.nutrition, A = d.activity, R = d.recovery, SL = d.sleep;
+  const COMP = { complete: ["good", "Fully logged"], corrected: ["good", "Corrected"], estimated: ["", "Estimated"], provisional: ["warn", "So far today"], partial: ["warn", "Partial log"], needs_review: ["warn", "Partial / review"] };
+  const cp = COMP[N.completeness] ?? ["", "Not logged"];
+  const stat = (v, l) => `<div class="st"><b>${v}</b><span>${esc(l)}</span></div>`;
+  const nutRows = N.nutrients.length ? N.nutrients.map(x => `<div class="nr"><span>${esc(x.label)}</span>
+      <span class="mono">${x.value != null ? `<b>${x.unit === "g" && x.value < 100 && x.value % 1 ? f1(x.value) : f0(x.value)}</b> ${esc(x.unit)}` : "—"}${x.target != null ? `<span class="muted"> / ${f0(x.target)}</span>` : ""}</span>
+      ${x.pct_of_target != null ? `${pctBar(x.pct_of_target, x.pct_of_target < 85 ? "lo" : x.pct_of_target > 115 ? "hi" : "")}<span class="mono small">${x.pct_of_target}%</span>` : `<span></span><span></span>`}</div>`).join("")
+    : `<p class="muted small">No food logged for this day.</p>`;
+  const split = N.energy_split ? `<div class="split" aria-label="Calories from protein, carbs and fat"><span class="p" style="width:${N.energy_split.protein_pct}%"></span><span class="c" style="width:${N.energy_split.carbs_pct}%"></span><span class="f" style="width:${N.energy_split.fat_pct}%"></span></div>
+    <div class="small muted">Calories from protein ${N.energy_split.protein_pct}% · carbs ${N.energy_split.carbs_pct}% · fat ${N.energy_split.fat_pct}%${N.protein_g_per_kg != null ? ` · protein ${f1(N.protein_g_per_kg)} g/kg bodyweight` : ""}</div>` : "";
+  const wo = A.workouts.length ? A.workouts.map(w => `<div class="nr wo"><span class="wn">${esc((w.sport || "workout").replace(/-/g, " "))}${w.training ? "" : `<span class="muted small"> · not counted as training</span>`}</span>
+      <span class="small muted">${[w.minutes != null ? `${w.minutes} min` : null, w.distance_km ? `${f1(w.distance_km)} km` : null, w.strain != null ? `strain ${f1(w.strain)}` : null, w.avg_hr ? `avg ${f0(w.avg_hr)} bpm` : null, w.kcal_est ? `~${f0(w.kcal_est)} kcal` : null].filter(Boolean).join(" · ")}</span></div>`).join("")
+    : `<p class="muted small" style="margin:4px 0 0">No workouts recorded.</p>`;
+  const stages = SL?.stages_h && SL.asleep_h ? `<div class="split sleep"><span class="dp" style="width:${(SL.stages_h.deep / SL.asleep_h) * 100}%"></span><span class="rm" style="width:${(SL.stages_h.rem / SL.asleep_h) * 100}%"></span><span class="lt" style="width:${(SL.stages_h.light / SL.asleep_h) * 100}%"></span></div>
+    <div class="small muted">Deep ${f1(SL.stages_h.deep)} h · REM ${f1(SL.stages_h.rem)} h · light ${f1(SL.stages_h.light)} h${SL.naps ? ` · ${SL.naps} nap${SL.naps > 1 ? "s" : ""} (${f1(SL.nap_h)} h)` : ""}</div>` : "";
+  sheet(`<div class="dhead"><button class="btn sm ghost" id="d-prev" aria-label="Previous day">‹</button>
+      <div><h3>${esc(fmtLong(d.date))}</h3><div class="row" style="gap:6px;margin-top:4px"><span class="tag">${esc(d.day_type)}</span><span class="pill ${cp[0]}"><span class="dot"></span>${esc(cp[1])}</span></div></div>
+      <button class="btn sm ghost" id="d-next" aria-label="Next day" ${d.next ? "" : "disabled"}>›</button></div>
+    <h4>Nutrition</h4><div class="nuts">${nutRows}</div>${split}
+    <h4>Body</h4><div class="stats">${stat(d.weight.weigh_in_lb != null ? f1(d.weight.weigh_in_lb) : "—", "weigh-in, lb")}${stat(d.weight.avg7_lb != null ? f1(d.weight.avg7_lb) : "—", "7-day average, lb")}</div>
+    <h4>Activity</h4><div class="stats">${stat(A.steps != null ? f0(A.steps) : "—", "steps")}${stat(A.strain != null ? f1(A.strain) : "—", "day strain")}${stat(A.energy_kcal_est != null ? f0(A.energy_kcal_est) : "—", "kcal burned (WHOOP est.)")}${stat(A.avg_hr != null ? f0(A.avg_hr) : "—", "avg heart rate")}</div>${wo}
+    <h4>Recovery &amp; sleep</h4><div class="stats">${stat(R?.score != null ? f0(R.score) + "%" : "—", "recovery")}${stat(R?.hrv_ms != null ? f0(R.hrv_ms) : "—", "HRV, ms")}${stat(R?.rhr != null ? f0(R.rhr) : "—", "resting HR")}${stat(SL?.asleep_h != null ? f1(SL.asleep_h) + (SL.need_h ? `<small>/${f1(SL.need_h)}</small>` : "") : "—", "hours slept / needed")}</div>${stages}
+    <p class="small muted" style="margin-top:14px">${N.source ? `Food from ${esc(({ cronometer_csv: "Cronometer export", apple_health: "Cronometer via Apple Health", manual: "manual entry", workbook: "your old workbook" })[N.source] ?? N.source)}. ` : ""}Burned calories are WHOOP's estimate, shown for context only.</p>
+    <button class="btn" style="width:100%;margin-top:6px" id="d-close">Close</button>`);
+  $("#d-prev").addEventListener("click", () => daySheet(d.prev));
+  $("#d-next").addEventListener("click", () => d.next && daySheet(d.next));
+  $("#d-close").addEventListener("click", closeSheet);
+}
+document.addEventListener("click", e => { const t = e.target.closest?.("[data-day]"); if (t) daySheet(t.dataset.day); });
+document.addEventListener("keydown", e => { const t = e.target.closest?.("[data-day]"); if (t && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); daySheet(t.dataset.day); } });
 
 // ---------------- screens: auth ----------------
 function gate(inner) { $("#root").innerHTML = `<div class="gate"><div class="box"><div class="wm">HYBR<i>I</i>D</div>${inner}</div></div>`; }
