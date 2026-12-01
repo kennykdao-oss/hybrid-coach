@@ -56,14 +56,16 @@ Nothing below has been tested against your real accounts yet. That happens in Ph
 - Cloudflare remote MCP + OAuth: https://blog.cloudflare.com/remote-model-context-protocol-servers-mcp/
 - Supabase pausing: https://supabase.com/docs/guides/platform/free-project-pausing
 
-## iPhone Shortcut "HYBRID Sync" (as built, D-032)
-Sends daily nutrition totals that Cronometer writes to Apple Health. One line per metric per day: `kcal;2026-11-30T00:00:00-05:00;2450;kcal`.
+## iPhone Shortcut "HYBRID Sync" (as built and verified, D-032)
+Sends daily nutrition totals that Cronometer writes to Apple Health. One line per metric per day, e.g. `kcal;2026-11-30T07:26:00-05:00;1453.1 Cal;Cal`.
 1. Settings → iPhone Shortcut → **Create Shortcut key** (shown once).
-2. New Shortcut "HYBRID Sync":
-   - **Date** (Current Date) → **Adjust Date**: subtract 2 days → **Adjust Date**: Get Start of Day → **Set Variable** `Since`.
-   - For each of Dietary Energy (`kcal`), Protein (`protein`), Carbohydrates (`carbs`), Total Fat (`fat`), Fiber (`fiber`), Water (`water`):
-     **Find All Health Samples** where Type is …, Start Date is after `Since`, Group By **Day** → **Repeat with Each** → **Text** `kcal;[Repeat Item › Start Date, ISO 8601];[Repeat Item › Value];[Repeat Item › Unit]` → **Add to Variable** `Lines` → End Repeat.
-   - **Combine Text** `Lines` with New Lines → **Get Contents of URL** `https://<worker>/ingest/shortcut`, Method POST, Header `Authorization: Bearer <key>`, Request Body **File** = Combined Text → (first time) **Show Result**.
-3. Run it once by hand to grant Health permissions; Settings shows "Receiving".
-4. Automation → App → Cronometer → **Is Closed** → Run Immediately → HYBRID Sync. (Health data is unreadable while locked, so time-of-day triggers are unreliable.)
-Re-sending is harmless: identical payloads are skipped, changed days update with an audit trail, manual entries and Cronometer CSV imports always win.
+2. New Shortcut "Hybrid Sync":
+   - **Date** (Current Date) → **Adjust Date** subtract 2 days → **Adjust Date** Get Start of Day → **Set Variable** `Since`.
+   - For each of Dietary Calories/Energy (`kcal`), Protein, Carbohydrates (`carbs`), Total Fat (`fat`), Fiber, Water:
+     **Find Health Samples**: Type is …, Start Date **is between** `Since` and a far-future date (e.g. 2035), Group by **Day**, **Fill Missing off** (otherwise empty days arrive as 0) →
+     **Repeat with Each** (input must be the Find directly above it) → **Text** `kcal;[Repeat Item › Start Date];[Repeat Item];[Repeat Item › Unit]` → **Add to Variable** `Lines` (input must be the Text directly above it) → End Repeat.
+   - **Combine Text** `Lines` with New Lines → **Get Contents of URL** `https://<worker>/ingest/shortcut`, POST, header `Authorization: Bearer <key>`, Request Body **JSON** with field `text` = Combined Text → **Show Result** (while testing).
+3. Run once by hand, choose **Always Allow**; the result should show `"rejected": []`.
+4. Automation → App → Cronometer → **Is Closed** → Run Immediately → Hybrid Sync.
+
+Lessons from the first build: a File or Form body never reached the Worker (iOS reported "network connection lost"); JSON works. Duplicated loops keep pointing at the original Find/Text — the receiver rejects lines whose unit doesn't fit the metric (protein in "Cal"), counts identical lines once, and refuses implausible daily totals, so wiring mistakes show up in `rejected` instead of corrupting data. Re-sending is harmless: identical payloads are skipped, changed days update with an audit trail, manual entries and Cronometer CSV imports always win.
