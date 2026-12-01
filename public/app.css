@@ -153,3 +153,5 @@ table.t{width:100%;border-collapse:collapse;font-size:13px}
 .gate .wm{padding:0;font-size:30px}
 .gate p{margin:0}
 .err{color:var(--bad);font-size:14px}
+
+.btn svg{width:18px;height:18px;flex:none}

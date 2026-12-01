@@ -119,29 +119,42 @@ auth.post("/register/verify", async c => {
   return c.json({ ok: true });
 });
 
+// ---------- passkey assertions (login and step-up) ----------
+/** Assertion options bound to a purpose (e.g. "login", "approve:<proposal id>", "oauth"). The challenge is single use. */
+export async function assertionOptions(env: AuthEnv, kind: string) {
+  const options = await generateAuthenticationOptions({ rpID: rp(env).rpID, userVerification: "required" });
+  return { options, challenge_id: await saveChallenge(env.DB, options.challenge, kind) };
+}
+/** Verifies a fresh, user-verified passkey assertion for `kind`. Returns the credential id or an error message. */
+export async function verifyAssertion(env: AuthEnv, challengeId: string, kind: string, response: any): Promise<{ credentialId: string } | { error: string; status: number }> {
+  const db = env.DB;
+  if (await tooManyFailures(db)) return { error: "Too many attempts. Try again in an hour.", status: 429 };
+  const challenge = await takeChallenge(db, challengeId, kind);
+  if (!challenge) return { error: "The request timed out. Try again.", status: 400 };
+  const cred = await db.prepare("SELECT * FROM auth_credential WHERE id = ?").bind(String(response?.id ?? "").slice(0, 1024)).first<any>();
+  if (!cred) { await logEvent(db, `${kind.split(":")[0]}_fail`, "unknown credential"); return { error: "This passkey isn't registered with HYBRID.", status: 401 }; }
+  const { rpID, origin } = rp(env);
+  let v;
+  try {
+    v = await verifyAuthenticationResponse({ response, expectedChallenge: challenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true,
+      credential: { id: cred.id, publicKey: isoBase64URL.toBuffer(cred.public_key), counter: cred.counter, transports: cred.transports ? JSON.parse(cred.transports) : undefined } });
+  } catch { v = null; }
+  if (!v?.verified) { await logEvent(db, `${kind.split(":")[0]}_fail`); return { error: "Passkey could not be verified.", status: 401 }; }
+  await db.prepare("UPDATE auth_credential SET counter = ?, last_used_at = ? WHERE id = ?").bind(v.authenticationInfo.newCounter, nowIso(), cred.id).run();
+  return { credentialId: cred.id };
+}
+
 auth.post("/login/options", async c => {
   if (await tooManyFailures(c.env.DB)) return fail(c, "Too many attempts. Try again in an hour.", 429);
-  const options = await generateAuthenticationOptions({ rpID: rp(c.env).rpID, userVerification: "required" });
-  return c.json({ options, challenge_id: await saveChallenge(c.env.DB, options.challenge, "login") });
+  return c.json(await assertionOptions(c.env, "login"));
 });
 
 auth.post("/login/verify", async c => {
   const b = z.object({ challenge_id: z.string().max(40), response: z.object({ id: z.string().max(1024) }).passthrough() }).safeParse(await c.req.json().catch(() => null));
   if (!b.success) return fail(c, "Malformed request.");
-  const db = c.env.DB;
-  const challenge = await takeChallenge(db, b.data.challenge_id, "login");
-  if (!challenge) return fail(c, "The request timed out. Try again.", 400);
-  const cred = await db.prepare("SELECT * FROM auth_credential WHERE id = ?").bind(b.data.response.id).first<any>();
-  if (!cred) { await logEvent(db, "login_fail", "unknown credential"); return fail(c, "This passkey isn't registered with HYBRID.", 401); }
-  const { rpID, origin } = rp(c.env);
-  let v;
-  try {
-    v = await verifyAuthenticationResponse({ response: b.data.response as any, expectedChallenge: challenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true,
-      credential: { id: cred.id, publicKey: isoBase64URL.toBuffer(cred.public_key), counter: cred.counter, transports: cred.transports ? JSON.parse(cred.transports) : undefined } });
-  } catch { v = null; }
-  if (!v?.verified) { await logEvent(db, "login_fail"); return fail(c, "Passkey could not be verified.", 401); }
-  await db.prepare("UPDATE auth_credential SET counter = ?, last_used_at = ? WHERE id = ?").bind(v.authenticationInfo.newCounter, nowIso(), cred.id).run();
-  await startSession(c, cred.id);
+  const r = await verifyAssertion(c.env, b.data.challenge_id, "login", b.data.response);
+  if ("error" in r) return fail(c, r.error, r.status);
+  await startSession(c, r.credentialId);
   return c.json({ ok: true });
 });
 

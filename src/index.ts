@@ -4,6 +4,9 @@ import { auth, authAdmin, principalFrom, type AuthEnv } from "./auth";
 import { ingestBatch } from "./ingest";
 import { Batch } from "./schema";
 import { devicesApi, shortcutIngest } from "./shortcut";
+import { mcp } from "./mcp";
+import { connectorApi, oauth } from "./oauth";
+import { coachApi, proposalsApi } from "./proposals";
 import { sync as whoopSync, whoopApi, whoopCallback, type WhoopEnv } from "./whoop";
 
 export type Env = ApiEnv & AuthEnv & WhoopEnv;
@@ -21,6 +24,9 @@ app.use("*", async (c, next) => { await next(); for (const [k, v] of Object.entr
 app.get("/health", c => c.json({ ok: true }));
 app.route("/auth", auth);
 app.get("/oauth/whoop/callback", whoopCallback);
+// Claude connector: OAuth 2.1 (discovery, registration, passkey consent, tokens) and the MCP endpoint (its own bearer tokens).
+app.route("/", oauth);
+app.route("/mcp", mcp);
 
 // Data routes: an owner session (passkey) or the owner token (local import CLI). Never anonymous.
 app.use("/api/*", async (c, next) => {
@@ -54,6 +60,9 @@ app.post("/ingest/batch", async c => {
 app.route("/api/auth", authAdmin);
 app.route("/api/whoop", whoopApi);
 app.route("/api/devices", devicesApi);
+app.route("/api/proposals", proposalsApi);
+app.route("/api/coach", coachApi);
+app.route("/api/connector", connectorApi);
 app.route("/api", api);
 
 // Everything else: the dashboard's static files (they contain no personal data; all data comes from /api after login).

@@ -1,2 +1,4 @@
 import { defineConfig } from "vitest/config";
-export default defineConfig({ test: { include: ["test/**/*.test.ts"], environment: "node" } });
+// Markdown files are bundled as text by wrangler ([[rules]] Text); mirror that in tests.
+const md = { name: "md-as-text", transform(code: string, id: string) { return id.endsWith(".md") ? { code: `export default ${JSON.stringify(code)};`, map: null } : null; } };
+export default defineConfig({ plugins: [md], test: { include: ["test/**/*.test.ts"], environment: "node" } });

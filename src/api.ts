@@ -21,7 +21,7 @@ const rng = (c: any, maxDays = 400) => {
 };
 
 // ---------------- data loaders ----------------
-async function effectiveWeights(db: D1Database, from: string, to: string) {
+export async function effectiveWeights(db: D1Database, from: string, to: string) {
   const rows = (await db.prepare("SELECT local_date, kg, source_id FROM weight_measurement WHERE status='ok' AND local_date BETWEEN ? AND ?")
     .bind(from, to).all<any>()).results;
   const best = new Map<string, any>();

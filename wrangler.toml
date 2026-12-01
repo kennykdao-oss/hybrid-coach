@@ -16,7 +16,7 @@ migrations_dir = "migrations"
 # Dashboard files are bundled into the Worker as text/data modules (see src/static.ts).
 [[rules]]
 type = "Text"
-globs = ["**/*.html", "**/*.css", "**/*.js.txt", "**/*.webmanifest", "**/*.svg"]
+globs = ["**/*.html", "**/*.css", "**/*.js.txt", "**/*.webmanifest", "**/*.svg", "**/*.md"]
 fallthrough = false
 
 [[rules]]

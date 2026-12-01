@@ -118,7 +118,7 @@ sequenceDiagram
 | Analytics | Pure TS functions in `src/analytics/` | Rolling averages, trend weight, slope + CI, adherence, completeness, maintenance estimate, forecast | **No I/O**, 100% unit-tested, deterministic |
 | Import CLI | Python 3 + openpyxl (Mac) | Parse workbook, CSV and Health export.zip → canonical JSON → `POST /ingest/batch` | Keeps CPU-heavy, untrusted-file parsing off the server. Dry-run mode prints an import summary |
 | Dashboard | Preact + uPlot (tiny), installable PWA | 6 pages (see prototype) | No third-party analytics; strict CSP |
-| MCP server | `@modelcontextprotocol/sdk` + `workers-oauth-provider` | 17 read tools, 8 propose/record tools | No tool can approve or change active targets |
+| MCP server | Hand-written Streamable HTTP (JSON) + OAuth 2.1 on D1 (D-033, D-034) | 9 read tools, 5 propose/record tools | No tool can approve or change active targets |
 | Notifier | Cloudflare Email Routing `send_email` binding | Alerts, weekly-ready, missing-data nudges | Max 1 nudge/day; alert dedup 7 days |
 | Backup | Cron → JSON export to private R2 bucket. Mac launchd `hybrid-backup` pulls weekly | Restore script tested in Phase 7 | Optional age-encryption of backups |
 

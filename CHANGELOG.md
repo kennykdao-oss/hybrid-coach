@@ -1,4 +1,11 @@
 # Changelog
+## 0.5.0: 2026-12-01 · Claude coaching
+- HYBRID is now a Claude connector: OAuth 2.1 with Face ID consent, MCP endpoint with 9 read tools and 5 propose/record tools (no approve/delete/settings tools).
+- Server-side safety check on every proposal (protein, fat, carb and calorie floors; no back-to-back cuts).
+- Coach screen: pending proposals (now vs proposed), approve with Face ID or reject, weekly priorities, latest summary, decision journal.
+- Settings → Claude connector: setup steps, connected clients, disconnect.
+- Coaching instructions updated to the real tool names. Tests: 74 server tests + browser E2E (consent → proposal → approval).
+
 ## 0.4.0: 2026-11-30 · iPhone Shortcut (Apple Health)
 - `POST /ingest/shortcut`: receives daily calories, protein, carbs, fat, fiber and water from an iOS Shortcut. Lenient parsing (ISO or locale dates, `2,450`, `64,5`, kJ/mg/oz/L/fl oz/cups), unknown lines reported back, never guessed.
 - Write-only device keys: create (shown once), list, revoke in Settings → iPhone Shortcut, with a preview of the last data received.

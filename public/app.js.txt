@@ -38,12 +38,16 @@ async function registerPasskey(code, label) {
 }
 async function loginPasskey() {
   const { options, challenge_id } = await call("/auth/login/options", { method: "POST" });
+  await call("/auth/login/verify", { method: "POST", body: { challenge_id, response: await assertion(options) } });
+}
+/** Runs Face ID / Touch ID for the given assertion options and returns the encoded response. */
+async function assertion(options) {
   const cred = await navigator.credentials.get({ publicKey: { ...options, challenge: fromB64u(options.challenge),
     allowCredentials: (options.allowCredentials || []).map(c => ({ ...c, id: fromB64u(c.id) })) } });
   const response = { id: cred.id, rawId: toB64u(cred.rawId), type: cred.type, clientExtensionResults: cred.getClientExtensionResults(),
     response: { clientDataJSON: toB64u(cred.response.clientDataJSON), authenticatorData: toB64u(cred.response.authenticatorData),
       signature: toB64u(cred.response.signature), userHandle: cred.response.userHandle ? toB64u(cred.response.userHandle) : undefined } };
-  await call("/auth/login/verify", { method: "POST", body: { challenge_id, response } });
+  return response;
 }
 const passkeyError = e => (e && e.name === "NotAllowedError" ? "Face ID was cancelled or timed out. Try again." : (e && e.message) || "Something went wrong.");
 
@@ -52,6 +56,7 @@ const IC = {
   today: '<path d="M4 6h16M4 12h10M4 18h7"/>', history: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
   review: '<path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  coach: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>', face: '<path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/><path d="M9 9v1.5M15 9v1.5M12 9v4h-1M9 16c1.6 1.3 4.4 1.3 6 0"/>',
 };
 const ico = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>`;
@@ -128,7 +133,7 @@ function setupScreen(code) {
 }
 
 // ---------------- shell ----------------
-const ROUTES = [["today", "Today"], ["history", "History"], ["review", "Review"], ["settings", "Settings"]];
+const ROUTES = [["today", "Today"], ["history", "History"], ["coach", "Coach"], ["review", "Review"], ["settings", "Settings"]];
 let state = { route: "today", home: null };
 function shell() {
   const badge = k => (k === "review" && state.home?.open_issues ? `<span class="badge">${state.home.open_issues}</span>` : "");
@@ -142,7 +147,7 @@ async function route() {
   if (!ROUTES.some(r => r[0] === state.route)) state.route = "today";
   shell();
   const m = $("#main");
-  try { await ({ today, history: historyPage, review, settings }[state.route])(m); }
+  try { await ({ today, history: historyPage, coach: coachPage, review, settings }[state.route])(m); }
   catch (e) { m.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 window.addEventListener("hashchange", () => { if (location.pathname !== "/setup") route(); });
@@ -265,12 +270,13 @@ async function settings(m) {
       ${passkeys.map(p => `<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${esc(p.label || "Passkey")}</b><div class="small muted">added ${esc(fmtShort(p.created_at.slice(0, 10)))}${p.last_used_at ? ` · last used ${esc(fmtShort(p.last_used_at.slice(0, 10)))}` : ""}${p.backed_up ? " · synced via iCloud Keychain" : ""}</div></div>
         ${passkeys.length > 1 ? `<button class="btn sm ghost danger" data-del="${esc(p.id)}">Remove</button>` : ""}</div>`).join("")}
       <div id="newdev"></div></section>
+    <section class="sec c12" id="claude"><div class="sh"><h2>Claude connector</h2><span id="cc-pill"></span></div><div id="cc-body"><p class="muted small">Loading…</p></div></section>
     <section class="sec c12" id="iphone"><div class="sh"><h2>iPhone Shortcut (Apple Health)</h2><span id="ip-pill"></span></div><div id="ip-body"><p class="muted small">Loading…</p></div></section>
     <section class="sec c12" id="whoop"><div class="sh"><h2>WHOOP</h2><span id="wh-pill"></span></div><div id="wh-body"><p class="muted small">Loading…</p></div></section>
     <section class="sec c6"><div class="sh"><h2>Your data</h2></div><p class="small muted" style="margin-top:0">Download everything HYBRID stores about you as one JSON file.</p><button class="btn" id="export">Export everything</button></section>
     <section class="sec c6"><div class="sh"><h2>Session</h2></div><div class="row"><button class="btn" id="logout">Sign out</button><button class="btn ghost danger" id="logout-all">Sign out on all devices</button></div></section>
   </div>`;
-  whoopCard(); iphoneCard();
+  whoopCard(); iphoneCard(); connectorCard();
   $("#goal-save").addEventListener("click", async () => { try { await call("/api/goal", { method: "PUT", body: { goal_weight_lb: +$("#goal").value } }); toast("Goal saved"); } catch (e) { toast(e.message); } });
   $("#add-dev").addEventListener("click", async () => {
     try { const r = await call("/api/auth/setup-code", { method: "POST", body: { label: "Added from Settings" } });
@@ -285,6 +291,81 @@ async function settings(m) {
     } catch (e) { toast(e.message); } });
   $("#logout").addEventListener("click", async () => { await call("/auth/logout", { method: "POST" }); boot(); });
   $("#logout-all").addEventListener("click", async () => { await call("/api/auth/sign-out-everywhere", { method: "POST" }); boot(); });
+}
+
+// ---------------- Coach (proposals, action items, journal) ----------------
+const MAC = [["kcal", "Calories", ""], ["protein_g", "Protein", " g"], ["carbs_g", "Carbs", " g"], ["fat_g", "Fat", " g"], ["fiber_g", "Fiber", " g"], ["water_ml", "Water", " mL"]];
+function proposalTable(p) {
+  const cur = p.current_snapshot, nw = p.payload;
+  const cell = (o, k, u) => (o && o[k] != null ? `${f0(o[k])}${u}` : "—");
+  const row = (dt, label) => MAC.filter(([k]) => cur?.[dt]?.[k] != null || nw[dt]?.[k] != null).map(([k, l, u]) => {
+    const a = cur?.[dt]?.[k], b = nw[dt]?.[k], changed = a != null && b != null && Math.round(a) !== Math.round(b);
+    return `<tr><td>${k === "kcal" ? `<b>${label}</b>` : ""}</td><td>${l}</td><td class="mono">${cell(cur?.[dt], k, u)}</td><td class="mono">${changed ? "<b>" : ""}${cell(nw[dt], k, u)}${changed ? "</b>" : ""}</td></tr>`;
+  }).join("");
+  return `<div class="tablewrap"><table class="t"><thead><tr><th></th><th></th><th>Now</th><th>Proposed</th></tr></thead><tbody>${row("training", "Training days")}${row("rest", "Rest days")}</tbody></table></div>`;
+}
+async function coachPage(m) {
+  const [{ proposals }, coach, conn] = await Promise.all([call("/api/proposals"), call("/api/coach"), call("/api/connector")]);
+  const pending = proposals.filter(p => p.status === "pending"), decided = proposals.filter(p => p.status !== "pending");
+  const PILL = { approved: ["good", "Approved"], rejected: ["", "Rejected"], superseded: ["", "Replaced"] };
+  m.innerHTML = `<div class="head"><div><div class="eyebrow">YOUR COACH</div><h1>Coach</h1></div></div>
+  ${conn.clients.length ? "" : `<a class="cta" href="#settings"><span>Connect Claude to start coaching<small>Settings → Claude connector</small></span>${ico("arrow")}</a>`}
+  <div class="grid">
+    <section class="sec c12"><div class="sh"><h2>Waiting for you</h2>${pending.length ? `<span class="pill accent"><span class="dot"></span>${pending.length} to decide</span>` : ""}</div>
+      ${pending.length ? pending.map(p => `<div class="item" style="grid-template-columns:1fr" id="p-${esc(p.id)}">
+        <div class="small muted">Proposed by ${esc(p.author)} · ${esc(new Date(p.created_at).toLocaleString())} · would start ${esc(fmtLong(p.effective_from))}${p.is_formal_review ? " · formal review" : ""}</div>
+        <p style="margin:6px 0 10px;white-space:pre-wrap">${esc(p.rationale)}</p>
+        ${proposalTable(p)}
+        ${p.safety.warnings?.length ? `<ul class="small" style="margin:8px 0 0;padding-left:18px;color:var(--warn)">${p.safety.warnings.map(w => `<li>${esc(w.detail)}</li>`).join("")}</ul>` : ""}
+        <p class="small muted" style="margin:8px 0">Passed HYBRID's safety check (protein, fat and carb floors, calorie floor ${f0(p.safety.computed?.kcal_floor)} kcal, no back-to-back cuts).</p>
+        <div class="row"><button class="btn primary" data-approve="${esc(p.id)}">${ico("face")} Approve with Face ID</button><button class="btn ghost" data-reject="${esc(p.id)}">Reject</button></div></div>`).join("")
+      : `<p class="muted small" style="margin:0">Nothing to decide. When your coach proposes new targets, they'll wait here; nothing changes until you approve with Face ID.</p>`}</section>
+    <section class="sec c6"><div class="sh"><h2>This week's priorities</h2></div>
+      ${coach.action_items.length ? coach.action_items.map(a => `<label class="item" style="grid-template-columns:24px minmax(0,1fr);align-items:start;cursor:pointer">
+        <input type="checkbox" data-item="${esc(a.id)}" ${a.status === "done" ? "checked" : ""} ${a.status === "dropped" ? "disabled" : ""}>
+        <span style="${a.status !== "open" ? "text-decoration:line-through;color:var(--muted)" : ""}">${esc(a.text)}${a.due_date ? `<span class="small muted"> · by ${esc(fmtShort(a.due_date))}</span>` : ""}</span></label>`).join("")
+      : `<p class="muted small" style="margin:0">None yet. Your coach adds 2–3 after each weekly review.</p>`}</section>
+    <section class="sec c6"><div class="sh"><h2>Latest summary</h2></div>
+      ${coach.notes.length ? `<div class="small muted">${esc(new Date(coach.notes[0].created_at).toLocaleDateString())}</div><p style="white-space:pre-wrap;margin:6px 0 0">${esc(coach.notes[0].body)}</p>`
+        : `<p class="muted small" style="margin:0">No coaching sessions yet.</p>`}</section>
+    <section class="sec c12 light"><div class="sh"><h2>Decision journal</h2></div>
+      ${decided.length ? `<div class="tablewrap"><table class="t"><tbody>${decided.map(p => `<tr><td class="mono small" style="width:96px">${esc(fmtShort((p.decided_at || p.created_at).slice(0, 10)))}</td>
+        <td><span class="pill ${PILL[p.status]?.[0] ?? ""}">${esc(PILL[p.status]?.[1] ?? p.status)}</span></td>
+        <td class="small">${f0(p.payload.training.kcal)} / ${f0(p.payload.rest.kcal)} kcal (training / rest)${p.status === "approved" ? ` from ${esc(fmtShort(p.effective_from))}` : ""}<div class="muted">${esc(p.rationale.slice(0, 160))}${p.rationale.length > 160 ? "…" : ""}${p.decision_note ? ` · your note: ${esc(p.decision_note)}` : ""}</div></td></tr>`).join("")}</tbody></table></div>`
+      : `<p class="muted small" style="margin:0">Every proposal and your decision will be kept here.</p>`}</section>
+  </div>`;
+  m.querySelectorAll("[data-approve]").forEach(b => b.addEventListener("click", async () => {
+    const id = b.dataset.approve; b.disabled = true;
+    try {
+      const { options, challenge_id } = await call(`/api/proposals/${encodeURIComponent(id)}/approve/options`, { method: "POST" });
+      const r = await call(`/api/proposals/${encodeURIComponent(id)}/approve`, { method: "POST", body: { challenge_id, response: await assertion(options) } });
+      toast(`Approved. New targets start ${fmtLong(r.effective_from)}.`); route();
+    } catch (e) { toast(passkeyError(e)); b.disabled = false; }
+  }));
+  m.querySelectorAll("[data-reject]").forEach(b => b.addEventListener("click", async () => {
+    const note = prompt("Optional: why are you rejecting it? Your coach will see this next time.") ?? undefined;
+    try { await call(`/api/proposals/${encodeURIComponent(b.dataset.reject)}/reject`, { method: "POST", body: { note: note || undefined } }); toast("Rejected. Your targets are unchanged."); route(); }
+    catch (e) { toast(e.message); } }));
+  m.querySelectorAll("[data-item]").forEach(cb => cb.addEventListener("change", async () => {
+    try { await call(`/api/coach/action-items/${encodeURIComponent(cb.dataset.item)}`, { method: "POST", body: { status: cb.checked ? "done" : "open" } }); } catch (e) { toast(e.message); cb.checked = !cb.checked; } }));
+}
+
+// ---------------- Claude connector card ----------------
+async function connectorCard() {
+  const box = $("#cc-body"), pill = $("#cc-pill"); if (!box) return;
+  let st; try { st = await call("/api/connector"); } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  pill.innerHTML = st.clients.length ? `<span class="pill good"><span class="dot"></span>Connected</span>` : `<span class="pill"><span class="dot"></span>Not connected</span>`;
+  box.innerHTML = `${st.clients.map(k => `<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${esc(k.name)}</b><div class="small muted">connected ${esc(fmtShort(k.created_at.slice(0, 10)))}${k.last_used_at ? ` · last used ${esc(new Date(k.last_used_at).toLocaleString())}` : ""}</div></div>
+      <button class="btn sm ghost danger" data-cc="${esc(k.id)}">Disconnect</button></div>`).join("")}
+    <ol class="small" style="margin:0 0 12px;padding-left:20px;display:grid;gap:6px;max-width:70ch">
+      <li>In Claude (web or app): <b>Settings → Connectors → Add custom connector</b>.</li>
+      <li>Name: <b>HYBRID</b>. URL: <div class="row" style="flex-wrap:nowrap;margin-top:4px"><input class="inp mono small" id="cc-url" readonly value="${esc(st.url)}"><button class="btn sm" id="cc-copy">Copy</button></div></li>
+      <li>Tap <b>Connect</b>, then <b>Allow with Face ID</b> on the HYBRID page that opens.</li></ol>
+    <p class="small muted" style="margin:0">Claude can read your daily totals and trends and <i>propose</i> changes. It can't approve, change targets or settings, or delete anything.</p>`;
+  $("#cc-copy").addEventListener("click", async () => { try { await navigator.clipboard.writeText(st.url); toast("Copied"); } catch { $("#cc-url").select(); } });
+  box.querySelectorAll("[data-cc]").forEach(b => b.addEventListener("click", async () => {
+    if (!confirm("Disconnect Claude? It loses access immediately; your data and coaching history stay.")) return;
+    try { await call(`/api/connector/${encodeURIComponent(b.dataset.cc)}`, { method: "DELETE" }); toast("Disconnected"); connectorCard(); } catch (e) { toast(e.message); } }));
 }
 
 // ---------------- iPhone Shortcut card ----------------
