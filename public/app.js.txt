@@ -301,6 +301,7 @@ async function settings(m) {
   const [{ passkeys }, goal] = await Promise.all([call("/api/auth/passkeys"), call("/api/goal")]);
   m.innerHTML = `<div class="head"><div><div class="eyebrow">ACCOUNT & DATA</div><h1>Settings</h1></div></div>
   <div class="grid">
+    <section class="sec c12" id="phase"><div class="sh"><h2>Phase &amp; targets</h2><span id="ph-pill"></span></div><div id="ph-body"><p class="muted small">Loading…</p></div></section>
     <section class="sec c6"><div class="sh"><h2>Goal weight</h2></div><div class="row"><input class="inp" id="goal" type="number" inputmode="decimal" step="0.5" min="90" max="400" value="${esc(goal.goal_weight_lb ?? "")}" style="max-width:140px" aria-label="Goal weight in pounds"><span class="muted">lb</span><button class="btn" id="goal-save">Save</button></div></section>
     <section class="sec c6"><div class="sh"><h2>Devices (passkeys)</h2><button class="btn sm" id="add-dev">Add a device</button></div>
       ${passkeys.map(p => `<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${esc(p.label || "Passkey")}</b><div class="small muted">added ${esc(fmtShort(p.created_at.slice(0, 10)))}${p.last_used_at ? ` · last used ${esc(fmtShort(p.last_used_at.slice(0, 10)))}` : ""}${p.backed_up ? " · synced via iCloud Keychain" : ""}</div></div>
@@ -312,7 +313,7 @@ async function settings(m) {
     <section class="sec c6"><div class="sh"><h2>Your data</h2></div><p class="small muted" style="margin-top:0">Download everything HYBRID stores about you as one JSON file.</p><button class="btn" id="export">Export everything</button></section>
     <section class="sec c6"><div class="sh"><h2>Session</h2></div><div class="row"><button class="btn" id="logout">Sign out</button><button class="btn ghost danger" id="logout-all">Sign out on all devices</button></div></section>
   </div>`;
-  whoopCard(); iphoneCard(); connectorCard();
+  phaseCard(); whoopCard(); iphoneCard(); connectorCard();
   $("#goal-save").addEventListener("click", async () => { try { await call("/api/goal", { method: "PUT", body: { goal_weight_lb: +$("#goal").value } }); toast("Goal saved"); } catch (e) { toast(e.message); } });
   $("#add-dev").addEventListener("click", async () => {
     try { const r = await call("/api/auth/setup-code", { method: "POST", body: { label: "Added from Settings" } });
@@ -384,6 +385,52 @@ async function coachPage(m) {
     catch (e) { toast(e.message); } }));
   m.querySelectorAll("[data-item]").forEach(cb => cb.addEventListener("change", async () => {
     try { await call(`/api/coach/action-items/${encodeURIComponent(cb.dataset.item)}`, { method: "POST", body: { status: cb.checked ? "done" : "open" } }); } catch (e) { toast(e.message); cb.checked = !cb.checked; } }));
+}
+
+// ---------------- Phase & targets card ----------------
+const PHASE_TEXT = { cut: ["Cut", "Lose fat slowly (about 0.5–1% of bodyweight a week) while keeping strength."], maintenance: ["Maintenance", "Hold your weight steady; train and recover well."],
+  build: ["Build", "A small surplus to gain muscle and strength."], calibration: ["Calibration", "Eat as usual and log every day for 2–3 weeks so HYBRID can learn your real maintenance."],
+  travel: ["Travel", "Holding pattern while away; the coach won't judge adherence strictly."] };
+const MACROS = [["protein_g", "Protein", "g"], ["carbs_g", "Carbs", "g"], ["fat_g", "Fat", "g"], ["fiber_g", "Fiber", "g"], ["water_ml", "Water", "mL"]];
+async function phaseCard() {
+  const box = $("#ph-body"), pill = $("#ph-pill"); if (!box) return;
+  let ph, tg; try { [ph, tg] = await Promise.all([call("/api/phase"), call("/api/targets")]); } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  const cur = ph.current, t = tg.current, tt = t?.byType?.training ?? t?.byType?.all, tr = t?.byType?.rest ?? t?.byType?.all;
+  pill.innerHTML = cur ? `<span class="pill accent"><span class="dot"></span>${esc(PHASE_TEXT[cur.kind]?.[0] ?? cur.kind)} since ${esc(fmtShort(cur.start_date))}</span>` : `<span class="pill warn"><span class="dot"></span>No phase set</span>`;
+  const tgtTable = t ? `<div class="tablewrap"><table class="t"><thead><tr><th></th>${MACROS.map(([, l]) => `<th>${l}</th>`).join("")}</tr></thead><tbody>
+      ${[["Training days", tt], ["Rest days", tr]].map(([l, m]) => `<tr><td><b>${l}</b></td>${MACROS.map(([k, , u]) => `<td class="mono">${m?.[k] != null ? f0(m[k]) + " " + u : "—"}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+      <p class="small muted" style="margin:6px 0 0">In effect since ${esc(fmtShort(t.effective_from))}.</p>` : `<p class="small" style="margin:0">No active targets. Ask your coach for a starting set (HYBRID Coach → Weekly check-in), or set them yourself below.</p>`;
+  const inp = (dt, k, v) => `<input class="inp mono small" id="tg-${dt}-${k}" type="number" inputmode="decimal" min="0" step="1" value="${v ?? ""}" aria-label="${dt} ${k}">`;
+  box.innerHTML = `<div class="small muted" style="margin-bottom:8px">Your phase guides the coach and the goal forecast (forecasts run only during a cut). Only you can change it.</div>
+    <div class="phases" role="radiogroup" aria-label="Nutrition phase">${ph.options.map(k => `<button class="ph ${cur?.kind === k ? "on" : ""}" role="radio" aria-checked="${cur?.kind === k}" data-ph="${k}"><b>${esc(PHASE_TEXT[k][0])}</b><span>${esc(PHASE_TEXT[k][1])}</span></button>`).join("")}</div>
+    <div class="row" style="margin:10px 0 18px;align-items:flex-end"><div class="field"><label for="ph-start">Starting</label><input class="inp small" id="ph-start" type="date" value="${esc(localToday())}"></div><button class="btn primary" id="ph-save" disabled>Set phase</button></div>
+    <h3 class="small" style="margin:0 0 8px;font-weight:600">Current targets</h3>${tgtTable}
+    <details style="margin-top:12px" id="tg-own"><summary class="small">Set targets myself</summary>
+      <div class="tablewrap" style="margin-top:10px"><table class="t tgin"><thead><tr><th></th>${MACROS.map(([, l, u]) => `<th>${l} (${u})</th>`).join("")}</tr></thead><tbody>
+        ${[["training", "Training", tt], ["rest", "Rest", tr]].map(([dt, l, m]) => `<tr><td><b>${l}</b></td>${MACROS.map(([k]) => `<td>${inp(dt, k, m?.[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+      <div class="row" style="margin-top:10px;align-items:flex-end"><div class="field"><label for="tg-from">Starting</label><input class="inp small" id="tg-from" type="date" value="${esc(localToday())}"></div><button class="btn" id="tg-check">Check</button><button class="btn primary" id="tg-save" disabled>Save targets</button></div>
+      <div id="tg-out" class="small" style="margin-top:8px"></div></details>`;
+  let pick = null;
+  box.querySelectorAll("[data-ph]").forEach(b => b.addEventListener("click", () => {
+    pick = b.dataset.ph; box.querySelectorAll("[data-ph]").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", String(x === b)); });
+    $("#ph-save").disabled = pick === cur?.kind; }));
+  $("#ph-save").addEventListener("click", async () => {
+    try { await call("/api/phase", { method: "PUT", body: { kind: pick, start_date: $("#ph-start").value } }); toast(`Phase set: ${PHASE_TEXT[pick][0]}`); phaseCard(); } catch (e) { toast(e.message); } });
+  const read = () => Object.fromEntries(["training", "rest"].map(dt => [dt, Object.fromEntries(MACROS.map(([k]) => [k, $(`#tg-${dt}-${k}`).value === "" ? undefined : +$(`#tg-${dt}-${k}`).value]).filter(([, v]) => v !== undefined))]));
+  box.querySelectorAll(".tgin input").forEach(i => i.addEventListener("input", () => ($("#tg-save").disabled = true)));
+  $("#tg-check").addEventListener("click", async () => {
+    const out = $("#tg-out");
+    try {
+      const r = await call("/api/targets/check", { method: "POST", body: read() });
+      out.innerHTML = `<div><b>${f0(r.kcal.training)} kcal</b> on training days · <b>${f0(r.kcal.rest)} kcal</b> on rest days</div>
+        ${r.failures.length ? `<ul style="margin:6px 0;padding-left:18px;color:var(--bad)">${r.failures.map(f => `<li>${esc(f.detail)}</li>`).join("")}</ul><div class="muted">These are below HYBRID's safety floors. The coach could never propose them; you can still save, but consider talking to a dietitian first.</div>` : `<div style="color:var(--good)">Passes HYBRID's safety check.</div>`}
+        ${r.warnings.length ? `<ul style="margin:6px 0;padding-left:18px;color:var(--warn)">${r.warnings.map(f => `<li>${esc(f.detail)}</li>`).join("")}</ul>` : ""}`;
+      $("#tg-save").disabled = false;
+    } catch (e) { out.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  });
+  $("#tg-save").addEventListener("click", async () => {
+    try { const r = await call("/api/targets", { method: "POST", body: { effective_from: $("#tg-from").value, ...read(), note: "set by owner in Settings" } }); toast(`Targets saved from ${fmtLong(r.effective_from)}`); phaseCard(); }
+    catch (e) { toast(e.message); } });
 }
 
 // ---------------- Claude connector card ----------------

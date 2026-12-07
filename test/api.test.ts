@@ -170,3 +170,25 @@ describe("day detail", () => {
     expect((await call("GET", "/api/day/2999-01-01")).status).toBe(400);
   });
 });
+
+describe("phase and manual targets", () => {
+  it("sets a phase, ends the previous one, and records it in the audit log", async () => {
+    const t = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+    const addD = (d: string, n: number) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
+    expect((await json(await call("GET", "/api/phase"))).body.current).toBeNull();
+    expect((await call("PUT", "/api/phase", { kind: "calibration", start_date: addD(t, -10) })).status).toBe(200);
+    expect((await call("PUT", "/api/phase", { kind: "cut" })).status).toBe(200);
+    const ph = (await json(await call("GET", "/api/phase"))).body;
+    expect(ph.current).toMatchObject({ kind: "cut", start_date: t });
+    expect(ph.history.find((h: any) => h.kind === "calibration").end_date).toBe(addD(t, -1));
+    expect((await call("PUT", "/api/phase", { kind: "bulk" })).status).toBe(400);
+    expect((await call("PUT", "/api/phase", { kind: "cut", start_date: "2020-01-01" })).status).toBe(400);
+    expect(count("correction")).toBeGreaterThanOrEqual(2);
+  });
+  it("previews kcal and safety for manual targets without saving", async () => {
+    const r = await json(await call("POST", "/api/targets/check", { training: { protein_g: 160, carbs_g: 280, fat_g: 75 }, rest: { protein_g: 160, carbs_g: 220, fat_g: 20 } }));
+    expect(r.body.kcal).toEqual({ training: 2435, rest: 1700 });
+    expect(r.body.failures.map((f: any) => f.rule)).toContain("fat_energy");
+    expect(count("target_version")).toBe(0);
+  });
+});

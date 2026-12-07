@@ -1,4 +1,7 @@
 # Changelog
+## 0.5.2: 2026-12-07 · Phase & targets
+- Settings → Phase & targets: choose cut, maintenance, build, calibration or travel with a start date (ends the previous phase; audited). See current targets; set them yourself with a Check step (kcal + safety check). New `GET/PUT /api/phase`, `POST /api/targets/check`. Tests: 77.
+
 ## 0.5.0: 2026-12-01 · Claude coaching
 - HYBRID is now a Claude connector: OAuth 2.1 with Face ID consent, MCP endpoint with 9 read tools and 5 propose/record tools (no approve/delete/settings tools).
 - Server-side safety check on every proposal (protein, fat, carb and calorie floors; no back-to-back cuts).

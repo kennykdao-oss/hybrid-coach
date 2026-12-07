@@ -173,6 +173,43 @@ api.post("/targets", async c => {
   return c.json({ id, effective_from: d.effective_from }, 201);
 });
 
+// ---------------- nutrition phase (owner-set; the coach can't change it) ----------------
+const PHASES = ["cut", "maintenance", "build", "calibration", "travel"] as const;
+api.get("/phase", async c => {
+  const t = today(c.env), db = c.env.DB;
+  const [cur, hist] = await Promise.all([currentPhase(db, t),
+    db.prepare("SELECT kind, label, objective, start_date, end_date, provenance FROM nutrition_phase ORDER BY start_date DESC LIMIT 8").all()]);
+  return c.json({ current: cur, history: hist.results, options: PHASES });
+});
+api.put("/phase", async c => {
+  const t = today(c.env);
+  const p = z.object({ kind: z.enum(PHASES), start_date: z.string().refine(isIsoDate).optional(), label: z.string().max(60).optional(), objective: z.string().max(300).optional() })
+    .safeParse(await c.req.json().catch(() => null));
+  if (!p.success) return bad(c, `Send {kind: ${PHASES.join("|")}, start_date?}.`);
+  const start = p.data.start_date ?? t;
+  if (start < A.addDays(t, -30) || start > A.addDays(t, 60)) return bad(c, "Start date must be within the last 30 days or the next 60.");
+  const db = c.env.DB, now = nowIso(), id = ulid();
+  const open = await db.prepare("SELECT id, kind, start_date FROM nutrition_phase WHERE (end_date IS NULL OR end_date >= ?) AND start_date <= ? ORDER BY start_date DESC").bind(start, start).all<any>();
+  await db.batch([
+    // End whatever was running the day before; drop any not-yet-started phase this replaces.
+    db.prepare("UPDATE nutrition_phase SET end_date = ?, updated_at = ? WHERE start_date < ? AND (end_date IS NULL OR end_date >= ?)").bind(A.addDays(start, -1), now, start, start),
+    db.prepare("DELETE FROM nutrition_phase WHERE start_date >= ? AND provenance = 'owner_confirmed'").bind(start),
+    db.prepare("INSERT INTO nutrition_phase (id, kind, start_date, end_date, label, objective, provenance, created_at, updated_at) VALUES (?,?,?,NULL,?,?, 'owner_confirmed', ?, ?)")
+      .bind(id, p.data.kind, start, p.data.label ?? null, p.data.objective ?? null, now, now),
+    db.prepare("INSERT INTO correction (id, table_name, row_key, field, old_value, new_value, reason, actor, created_at) VALUES (?,?,?,?,?,?,?,?,?)")
+      .bind(ulid(), "nutrition_phase", id, "kind", open.results[0]?.kind ?? null, p.data.kind, `owner set phase from ${start}`, "owner", now),
+  ]);
+  return c.json({ ok: true, id, kind: p.data.kind, start_date: start });
+});
+// Preview a manual target set: kcal and the same safety check the coach must pass (shown as advice; the owner decides).
+api.post("/targets/check", async c => {
+  const p = z.object({ training: MacroIn, rest: MacroIn }).safeParse(await c.req.json().catch(() => null));
+  if (!p.success) return bad(c, "Send {training:{protein_g,carbs_g,fat_g}, rest:{...}}.");
+  const { safetyFor } = await import("./proposals");
+  const s = await safetyFor(c.env as any, p.data.training, p.data.rest);
+  return c.json({ kcal: { training: s.computed.kcal_training, rest: s.computed.kcal_rest }, ok: s.ok, failures: s.failures, warnings: s.warnings, computed: s.computed });
+});
+
 api.get("/training-plan", async c => c.json({ days: await planOn(c.env.DB, c.req.query("date") ?? today(c.env)) }));
 api.put("/training-plan", async c => {
   const p = z.object({ effective_from: z.string().refine(isIsoDate), days: z.array(z.object({ weekday: z.number().int().min(0).max(6), planned: z.string().max(80),
