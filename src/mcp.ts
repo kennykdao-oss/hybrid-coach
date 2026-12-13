@@ -8,6 +8,7 @@ import * as A from "./analytics";
 import { api } from "./api";
 import { mcpPrincipal, resourceUrl, type OAuthEnv } from "./oauth";
 import { createProposal, ProposalIn } from "./proposals";
+import { training } from "./training";
 import { nowIso, ulid } from "./util";
 
 type Env = OAuthEnv & { TZ_DEFAULT?: string };
@@ -84,6 +85,15 @@ const TOOLS: Tool[] = [
           sleep_performance_pct: s?.performance_pct ?? null, strain: cy?.strain ?? null, steps: cy?.step_count ?? null,
           workouts: wo.results.filter(w => w.d === d).map(w => ({ sport: w.sport_name, strain: w.strain, minutes: w.end_at && w.start_at ? Math.round((Date.parse(w.end_at) - Date.parse(w.start_at)) / 60000) : null })) };
       }) };
+    } },
+  { name: "get_training", title: "Training block", readOnly: true, input: z.object({ date: date.optional() }),
+    inputSchema: obj({ date: { ...dateP, description: "Review as of this date (default today)." } }),
+    description: "The training block for the weekly check-in: last week and this week session by session (done / moved / skipped, top set vs target RPE, runs vs the zone-2 heart-rate cap), lift progression and deload loads, recent exercise changes, and the next 3 weeks against holidays, trips and busy days. block_review_due marks the end-of-block review. Read only: the athlete moves sessions themselves.",
+    run: async (a, { env }) => {
+      const r = await training.request(`/checkin${a.date ? `?date=${a.date}` : ""}`, undefined, env);
+      const j = await r.json() as any;
+      if (!r.ok) throw new Error(j?.error ?? `HYBRID returned ${r.status}`);
+      return j;
     } },
   { name: "get_data_quality", title: "Data quality", readOnly: true, input: z.object({}), inputSchema: obj({}),
     description: "Check before drawing conclusions: logging coverage for the last 7/14/28 days (incl. weekend bias), open import issues, and when each data source last delivered.",
@@ -190,7 +200,7 @@ async function handle(m: Rpc, ctx: Ctx) {
     case "prompts/list": return ok(m.id, { prompts: [{ name: "hybrid_coach", title: "HYBRID coach", description: "Coaching instructions for a HYBRID session." },
       { name: "weekly_review", title: "Weekly review", description: "Run the Sunday weekly review." }] });
     case "prompts/get": {
-      const text = m.params?.name === "weekly_review" ? "Run my weekly HYBRID review following the coaching instructions (section 6). Start with get_coaching_instructions, get_overview, get_data_quality and get_coaching_history."
+      const text = m.params?.name === "weekly_review" ? "Run my weekly HYBRID review following the coaching instructions (section 6). Start with get_coaching_instructions, get_overview, get_data_quality, get_coaching_history and get_training, and look ahead at the next 3 weeks of training."
         : m.params?.name === "hybrid_coach" ? instructions : null;
       return text ? ok(m.id, { messages: [{ role: "user", content: { type: "text", text } }] }) : rpcErr(m.id, -32602, "Unknown prompt");
     }

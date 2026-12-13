@@ -82,13 +82,14 @@ textarea{flex:1;resize:none;font:inherit;font-size:16px;padding:11px 12px;border
   <div class="banner" id="banner" hidden></div>
   <div class="main">
     <section aria-label="Conversation">
-      <div class="chat" id="chat"><p class="empty" id="empty">Ask anything about your nutrition, recovery or this week. Your coach reads your HYBRID data and can propose new targets; nothing changes until you approve with Face ID in HYBRID.</p></div>
+      <div class="chat" id="chat"><p class="empty" id="empty">Ask anything about your nutrition, training, recovery or this week. Your coach reads your HYBRID data and can propose new targets; nothing changes until you approve with Face ID in HYBRID.</p></div>
       <form id="f"><textarea id="q" rows="1" placeholder="Message your coach" aria-label="Message your coach"></textarea><button class="btn" id="send" type="submit">Send</button><button class="btn ghost" id="stop" type="button" hidden>Stop</button></form>
     </section>
     <aside class="side">
       <div class="sec"><h2>Start here</h2>
         <button class="chip primary" data-q="Run my weekly review.">Weekly check-in</button>
         <button class="chip" data-q="How did this week go? Keep it short.">How's my week going?</button>
+        <button class="chip" data-q="Look at my training for the next 3 weeks against anything I have coming up. What should I move, and what should I eat around the hard days?">Plan my training weeks</button>
         <button class="chip" data-q="I'm eating out tonight. Give me a plan that fits today's targets based on what I've logged so far.">Eating out tonight</button>
         <button class="chip" data-q="Is my weight trend on track for my goal? What, if anything, should change?">Am I on track?</button>
         <button class="chip" data-q="Look at my recovery and sleep this week against my baseline. Anything nutrition-related to adjust?">Recovery and sleep</button>
@@ -171,6 +172,7 @@ const TOOLS = [
   ["get_maintenance_estimate", "Maintenance estimate from intake and trend weight; refuses when data is incomplete. Never override a refusal.", { from: date, to: date }, "Estimating maintenance"],
   ["get_targets", "Current training/rest targets, recent target history, goal, phase, training plan, profile and food preferences.", {}, "Reading your targets"],
   ["get_recovery", "Per-day WHOOP recovery, HRV, RHR, sleep, strain and workouts.", { days: { type: "integer" } }, "Reading recovery and sleep"],
+  ["get_training", "Training block for the check-in: last week and this week session by session (done/moved/skipped, top set vs target RPE, runs vs zone-2 cap), lift progression and deload loads, recent exercise changes, next 3 weeks vs holidays/trips/busy days, block_review_due. Read only.", { date }, "Reading your training"],
   ["get_data_quality", "Logging coverage for 7/14/28 days, open import issues, when each source last synced. Check before conclusions.", {}, "Checking data quality"],
   ["get_coaching_history", "Past proposals and decisions, summaries, open action items, check-ins, saved context.", { limit: { type: "integer" }, include_historical: { type: "boolean" } }, "Reading coaching history"],
   ["create_macro_proposal", "Propose new training/rest targets (grams). HYBRID safety-checks it; it waits for the athlete's Face ID approval in HYBRID → Coach.", { effective_from: date, training: mac, rest: mac, rationale: { type: "string" }, evidence: { type: "string" }, is_formal_review: { type: "boolean" } }, "Drafting a proposal", ["training", "rest", "rationale"]],

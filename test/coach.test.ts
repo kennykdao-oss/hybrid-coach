@@ -135,7 +135,7 @@ describe("MCP", () => {
     const names: string[] = (await rpc(c.access_token, "tools/list")).body.result.tools.map((t: any) => t.name);
     expect(names).toContain("get_overview"); expect(names).toContain("create_macro_proposal");
     expect(names.filter(n => /approve|delete|remove|setting|update_target|set_target|revoke/.test(n))).toEqual([]);
-    for (const n of ["get_coaching_instructions", "get_overview", "get_daily_log", "get_weight_trend", "get_maintenance_estimate", "get_targets", "get_recovery", "get_data_quality", "get_coaching_history"]) {
+    for (const n of ["get_coaching_instructions", "get_overview", "get_daily_log", "get_weight_trend", "get_maintenance_estimate", "get_targets", "get_recovery", "get_training", "get_data_quality", "get_coaching_history"]) {
       const res = await call(c.access_token, n);
       expect(res.isError, n + ": " + JSON.stringify(res.content)).toBeFalsy();
     }

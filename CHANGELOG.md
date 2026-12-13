@@ -10,7 +10,11 @@
   - Set saves are queued on the phone when there is no signal.
 - Migration `0008_training.sql`: blocks, weeks, sessions, logged sets, exercise changes. Included in the data export.
 - API `/api/training/*` (owner only); computations in `src/analytics/training.ts`. No new MCP tools yet.
-- Tests: 109 server tests (32 new) + browser E2E on an iPhone viewport (start block, log, add/undo/remove exercise, touch drag + undo, low recovery, WHOOP run, F45 switch, events, kg toggle).
+- Weekly check-in now covers training (D-040):
+  - New read-only connector tool `get_training`: sessions done, moved or skipped; top set vs target RPE; runs vs the heart-rate cap; exercise changes; the next 3 weeks against holidays and trips; block review due.
+  - Coaching instructions v0.3 add a training step, a look-ahead step and the end-of-block review.
+  - The HYBRID Coach page uses the new tool and adds a "Plan my training weeks" prompt.
+- Tests: 111 server tests (34 new) + browser E2E on an iPhone viewport (start block, log, add/undo/remove exercise, touch drag + undo, low recovery, WHOOP run, F45 switch, events, kg toggle).
 
 ## Training tracker prototype
 - `prototype/training/index.html`: clickable phone prototype (synthetic data) of the training tracker: week calendar with press-and-hold drag to move sessions, lift logging (prescribed sets × reps @ RPE, optional warm-ups, back-offs from the day's top set, tap ✓ to log as prescribed, short-on-time and low-recovery versions), run cards with WHOOP metrics, block view with top-set progression, mileage and 60% deload, lb/kg toggle. See D-039.

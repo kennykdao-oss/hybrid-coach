@@ -391,23 +391,84 @@ training.delete("/events/:id", async c => {
 });
 
 // ---------------- routes: block summary ----------------
+/** Top set per training week for each main lift (target RPE alongside), plus the 60% deload load. */
+async function liftProgress(db: D1Database, b: Block, unit: Unit, date: string) {
+  const dloads = b.deload ? await deloadLoads(db, b, date) : null;
+  const lifts = [];
+  for (const l of Object.keys(b.program.main) as Lift[]) {
+    const tops = await topSets(db, b.id, l, b);
+    lifts.push({ lift: l, name: b.program.main[l].name, weeks: Array.from({ length: b.weeks }, (_, i) => { const t = tops.find(x => x.week === i + 1);
+        return { week: i + 1, value: t ? T.show(t.kg, unit) : null, reps: t?.reps ?? null, rpe: t?.rpe ?? null, target_rpe: b.program.weeks[i]!.rpe,
+          rpe_vs_target: t?.rpe != null ? A.round(t.rpe - b.program.weeks[i]!.rpe, 1) : null }; }),
+      deload: dloads ? { value: T.plate(dloads[l].kg, unit), locked: !!b.deload_json } : null });
+  }
+  return lifts;
+}
 training.get("/blocks/:id/summary", async c => {
   const db = c.env.DB, b = await getBlock(db, c.req.param("id")), unit = await unitOf(c);
   if (!b) return bad(c, "Unknown block.", 404);
   const cond = await conditioning(db, b.id), ss = (await sessionsOf(db, b.id)).filter(s => visible(s, cond));
   const wh = await whoopFor(db, ss.map(s => ({ id: s.id, scheduled_date: s.scheduled_date, kind: slotOf(b, s.slot).kind })));
-  const dloads = b.deload ? await deloadLoads(db, b, today(c.env)) : null;
-  const lifts = [];
-  for (const l of Object.keys(b.program.main) as Lift[]) {
-    const tops = await topSets(db, b.id, l, b);
-    lifts.push({ lift: l, name: b.program.main[l].name, weeks: Array.from({ length: b.weeks }, (_, i) => { const t = tops.find(x => x.week === i + 1);
-        return { week: i + 1, value: t ? T.show(t.kg, unit) : null, reps: t?.reps ?? null, rpe: t?.rpe ?? null, target_rpe: b.program.weeks[i]!.rpe }; }),
-      deload: dloads ? { value: T.plate(dloads[l].kg, unit), locked: !!b.deload_json } : null });
-  }
+  const lifts = await liftProgress(db, b, unit, today(c.env));
   const weeks = Array.from({ length: totalWeeks(b) }, (_, i) => { const w = i + 1, ws = ss.filter(s => s.week === w), req = ws.filter(s => !slotOf(b, s.slot).optional);
     const runs = ws.filter(s => slotOf(b, s.slot).kind === "run");
     return { week: w, done: req.filter(s => s.status === "done").length, required: req.length, skipped: req.filter(s => s.status === "skipped").length,
       miles: runs.some(s => wh.get(s.id)?.miles != null || s.run_miles_manual != null) ? A.round(runs.reduce((a, s) => a + (wh.get(s.id)?.miles ?? s.run_miles_manual ?? 0), 0), 1) : null,
       planned_miles: runs.reduce((a, s) => a + (slotOf(b, s.slot).miles?.[i] ?? 0), 0) }; });
   return c.json({ unit, block: { id: b.id, name: b.name, start_date: b.start_date, end_date: endDate(b) }, lifts, weeks });
+});
+
+// ---------------- routes: weekly check-in (read by the coach through MCP get_training) ----------------
+/** Everything the weekly check-in needs about training: last week and this week session by session, lift progression,
+ *  runs vs the heart-rate cap, recent exercise changes, and the next 3 weeks against holidays/trips/busy days. Read only. */
+training.get("/checkin", async c => {
+  const db = c.env.DB, q = c.req.query("date"), t = q && isIsoDate(q) ? q : today(c.env), unit = await unitOf(c), ahead = A.addDays(t, 21);
+  const [b, evs, saved] = await Promise.all([currentBlock(db, t), events(db, A.addDays(t, -7), ahead),
+    db.prepare(`SELECT kind, title, start_date, COALESCE(end_date, start_date) end_date FROM context_item WHERE source_id = 'hybrid_ai' AND start_date IS NOT NULL
+      AND start_date <= ? AND COALESCE(end_date, start_date) >= ? ORDER BY start_date`).bind(ahead, t).all<any>()]);
+  const eventsOut = { owner_events: evs.map(e => ({ kind: e.kind, title: e.title, start_date: e.start_date, end_date: e.end_date })),
+    coach_saved_context: saved.results, note: "Only owner events flag sessions in the Train page. Coach-saved context is a reminder; suggest the owner add it under Train → Block → Plan around." };
+  if (!b) return c.json({ date: t, unit, block: null, note: "No training block yet. The owner starts one in HYBRID → Train.", events: eventsOut });
+  const total = totalWeeks(b), pos = T.blockPos(b.start_date, total, t), cond = await conditioning(db, b.id);
+  const week = pos?.week ?? (t < b.start_date ? 0 : total + 1), deloadStart = A.addDays(b.start_date, b.weeks * 7);
+  const all = (await sessionsOf(db, b.id)).filter(s => visible(s, cond));
+  const reviewWeeks = [week - 1, week].filter(w => w >= 1 && w <= total);
+  const inReview = all.filter(s => reviewWeeks.includes(s.week));
+  const [wh, sets, chg] = await Promise.all([
+    whoopFor(db, inReview.map(s => ({ id: s.id, scheduled_date: s.scheduled_date, kind: slotOf(b, s.slot).kind }))),
+    inReview.length ? db.prepare(`SELECT session_id, exercise_key, kind, weight_kg, reps, rpe FROM training_set WHERE session_id IN (${inReview.map(() => "?").join(",")})
+      AND (weight_kg IS NOT NULL OR reps IS NOT NULL)`).bind(...inReview.map(s => s.id)).all<any>() : Promise.resolve({ results: [] as any[] }),
+    db.prepare("SELECT slot, scope, from_week, op, data_json, exercise_key, created_at FROM training_exercise_change WHERE block_id = ? AND reverted_at IS NULL AND created_at >= ? ORDER BY created_at")
+      .bind(b.id, A.addDays(t, -14)).all<any>()]);
+  const detail = (s: Session) => {
+    const sl = slotOf(b, s.slot), dl = isDeload(b, s.week), x = wh.get(s.id), mine = sets.results.filter(r => r.session_id === s.id);
+    const top = mine.find(r => r.exercise_key === "main" && r.kind === "top"), target = dl ? b.program.deload.rpe : b.program.weeks[s.week - 1]!.rpe;
+    return { title: sl.title, kind: sl.kind, optional: !!sl.optional, planned_date: s.planned_date, scheduled_date: s.scheduled_date, moved: s.scheduled_date !== s.planned_date,
+      status: s.status, past: s.scheduled_date < t, short_version: !!s.short_version, low_recovery: !!s.low_recovery,
+      main: sl.main ? { name: b.program.main[sl.main].name, skipped: !!s.main_skipped, deload: dl,
+        top_set: top ? { value: T.show(top.weight_kg, unit), reps: top.reps, rpe: top.rpe, target_rpe: target, rpe_vs_target: top.rpe != null ? A.round(top.rpe - target, 1) : null } : null } : null,
+      sets_logged: mine.length,
+      run: sl.kind === "run" ? { planned_miles: sl.miles?.[s.week - 1] ?? null, miles: x?.miles ?? s.run_miles_manual ?? null, miles_source: x?.miles != null ? "whoop" : s.run_miles_manual != null ? "manual" : null,
+        avg_hr: x?.avg_hr ?? null, over_zone2_cap_pct: x?.zones?.over_cap_pct ?? null } : null,
+      whoop_strain: x?.strain ?? null };
+  };
+  const weekOut = (w: number) => { const ws = inReview.filter(s => s.week === w), req = ws.filter(s => !slotOf(b, s.slot).optional), due = req.filter(s => s.scheduled_date < t || s.status !== "planned");
+    return { week: w, deload: isDeload(b, w), conditioning: cond.get(w) ?? "own", start: T.blockDate(b.start_date, w, 0),
+      required: req.length, done: req.filter(s => s.status === "done").length, skipped: req.filter(s => s.status === "skipped").length,
+      missed_unlogged: due.filter(s => s.status === "planned").length, sessions: ws.map(detail) }; };
+  const upcoming = all.filter(s => s.scheduled_date > t && s.scheduled_date <= ahead && s.status === "planned");
+  const nameOf = (r: any) => (r.data_json ? JSON.parse(r.data_json).name : null);
+  return c.json({ date: t, unit,
+    block: { name: b.name, start_date: b.start_date, end_date: endDate(b), week, total_weeks: total, deload_week_start: deloadStart,
+      phase: week === 0 ? "not_started" : week > total ? "finished" : isDeload(b, week) ? "deload" : `training_week_${week}`,
+      block_review_due: t >= A.addDays(deloadStart, -2), next_week_rpe: week + 1 <= b.weeks ? b.program.weeks[week]!.rpe : null },
+    weeks: reviewWeeks.map(weekOut),
+    lifts: await liftProgress(db, b, unit, t),
+    exercise_changes_last_14_days: chg.results.map(r => ({ day: slotOf(b, r.slot)?.title ?? r.slot, op: r.op, scope: r.scope === "block" ? "this and later weeks" : "one session",
+      from_week: r.from_week, name: nameOf(r), key: r.exercise_key, created_at: r.created_at })),
+    next_3_weeks: { sessions: upcoming.map(s => ({ title: slotOf(b, s.slot).title, date: s.scheduled_date, week: s.week, optional: !!slotOf(b, s.slot).optional })),
+      collisions: T.collisions(upcoming.filter(s => !slotOf(b, s.slot).optional), evs).map(x => ({ title: slotOf(b, x.session.slot).title, date: x.session.scheduled_date, events: x.events })),
+      f45_weeks: Array.from(cond).filter(([, v]) => v === "f45").map(([w]) => w).sort() },
+    events: eventsOut,
+    how_to_change: "Owner moves sessions by dragging them in HYBRID → Train, toggles F45 per week there, and adds holidays/trips under Train → Block → Plan around. The coach suggests; it cannot move sessions." });
 });

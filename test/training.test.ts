@@ -233,3 +233,32 @@ describe("summary and units", () => {
     expect((await call("GET", "/api/export")).body.tables.training_set).toHaveLength(1);
   });
 });
+
+describe("weekly check-in", () => {
+  it("summarises last week and this week, lift RPE vs target, changes, and collisions ahead", async () => {
+    const { sess } = await setup(); const la = sess(1, "LA"), ua = sess(1, "UA");
+    await call("PUT", `/api/training/sessions/${la.id}/sets`, { exercise_key: "main", kind: "top", set_index: 0, weight: 225, reps: 5, rpe: 8, done: true, unit: "lb" });
+    await call("PATCH", `/api/training/sessions/${la.id}`, { status: "done" });
+    await call("PATCH", `/api/training/sessions/${ua.id}`, { status: "skipped" });
+    await call("PATCH", `/api/training/sessions/${sess(2, "LB").id}`, { scheduled_date: "2026-12-23" });
+    await call("POST", `/api/training/sessions/${la.id}/exercises`, { op: "add", scope: "block", data: { name: "Leg Extension", sets: 3, reps: "12", rpe: "8" } });
+    await call("POST", "/api/training/events", { title: "NYE trip", start_date: "2026-12-31", end_date: "2027-01-01", kind: "travel" });
+    const r = await call("GET", "/api/training/checkin");
+    expect(r.status).toBe(200);
+    expect(r.body.block).toMatchObject({ week: 2, phase: "training_week_2", block_review_due: false, next_week_rpe: 8 });
+    const [w1, w2] = r.body.weeks;
+    expect(w1).toMatchObject({ week: 1, required: 6, done: 1, skipped: 1, missed_unlogged: 4 });
+    expect(w1.sessions.find((s: any) => s.title.startsWith("Lower A")).main.top_set).toMatchObject({ value: 225, reps: 5, rpe: 8, target_rpe: 7, rpe_vs_target: 1 });
+    expect(w2.sessions.find((s: any) => s.title.startsWith("Lower B"))).toMatchObject({ moved: true, scheduled_date: "2026-12-23" });
+    expect(r.body.lifts.find((l: any) => l.lift === "squat").weeks[0]).toMatchObject({ value: 225, rpe_vs_target: 1 });
+    expect(r.body.exercise_changes_last_14_days[0]).toMatchObject({ op: "add", name: "Leg Extension", scope: "this and later weeks" });
+    expect(r.body.next_3_weeks.collisions.map((x: any) => [x.date, x.events])).toEqual([["2026-12-31", ["NYE trip"]], ["2027-01-01", ["NYE trip"]]]);
+    expect(r.body.events.owner_events[0].title).toBe("NYE trip");
+    // Deload week → block review due.
+    expect((await call("GET", "/api/training/checkin?date=2027-01-12")).body.block).toMatchObject({ phase: "deload", block_review_due: true });
+  });
+  it("works with no block", async () => {
+    const r = await call("GET", "/api/training/checkin");
+    expect(r.body.block).toBeNull(); expect(r.body.note).toMatch(/Train/);
+  });
+});
