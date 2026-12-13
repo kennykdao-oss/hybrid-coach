@@ -7,6 +7,7 @@ import { devicesApi, shortcutIngest } from "./shortcut";
 import { mcp } from "./mcp";
 import { connectorApi, oauth } from "./oauth";
 import { coachApi, proposalsApi } from "./proposals";
+import { training } from "./training";
 import { sync as whoopSync, whoopApi, whoopCallback, type WhoopEnv } from "./whoop";
 
 export type Env = ApiEnv & AuthEnv & WhoopEnv;
@@ -63,6 +64,7 @@ app.route("/api/devices", devicesApi);
 app.route("/api/proposals", proposalsApi);
 app.route("/api/coach", coachApi);
 app.route("/api/connector", connectorApi);
+app.route("/api/training", training);
 app.route("/api", api);
 
 // Everything else: the dashboard's static files (they contain no personal data; all data comes from /api after login).

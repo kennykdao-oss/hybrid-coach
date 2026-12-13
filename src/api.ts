@@ -3,6 +3,7 @@ import { z } from "zod";
 import * as A from "./analytics";
 import { isIsoDate } from "./analytics/dates";
 import { kgToLb, lbToKg } from "./units";
+import { dayTypeOverrides } from "./training";
 import { nowIso, ulid } from "./util";
 
 export type Env = { DB: D1Database; TZ_DEFAULT?: string };
@@ -91,9 +92,9 @@ api.get("/summary", async c => {
   const [versions, plan, nut, overrides] = await Promise.all([
     loadTargetVersions(db), planOn(db, r.to),
     db.prepare("SELECT * FROM nutrition_day WHERE local_date BETWEEN ? AND ?").bind(r.from, r.to).all<any>(),
-    db.prepare("SELECT local_date, day_type FROM day_override WHERE local_date BETWEEN ? AND ?").bind(r.from, r.to).all<any>()]);
+    dayTypeOverrides(db, r.from, r.to)]);
   const nutMap = new Map(nut.results.map((n: any) => [n.local_date, n]));
-  const ov = new Map(overrides.results.map((o: any) => [o.local_date, o.day_type]));
+  const ov = overrides;
   const days = dates.map(date => {
     const dayType = A.dayTypeFor(date, plan, ov.get(date));
     const t = A.targetFor(versions, date, dayType), n = nutMap.get(date);
@@ -291,7 +292,8 @@ api.post("/issues/:id", async c => {
 
 // ---------------- export ----------------
 const EXPORT_TABLES = ["user_profile", "preference", "goal", "nutrition_phase", "target_version", "target_daytype", "training_plan", "data_source", "import_job",
-  "import_issue", "weight_measurement", "nutrition_day", "daily_metric", "day_override", "correction", "coaching_note", "context_item", "sync_run", "raw_record"];
+  "import_issue", "weight_measurement", "nutrition_day", "daily_metric", "day_override", "correction", "coaching_note", "context_item", "sync_run", "raw_record",
+  "training_block", "training_week", "training_session", "training_set", "training_exercise_change"];
 api.get("/export", async c => {
   const out: Record<string, unknown[]> = {};
   for (const t of EXPORT_TABLES) out[t] = (await c.env.DB.prepare(`SELECT * FROM ${t}`).all()).results;
@@ -312,12 +314,12 @@ api.get("/home", async c => {
     db.prepare("SELECT local_date, metric, value FROM daily_metric WHERE local_date BETWEEN ? AND ?").bind(A.addDays(t, -13), t).all<any>(),
     currentPhase(db, t), goalKg(db), db.prepare("SELECT reference_weight_kg, reference_weight_date FROM user_profile WHERE id='owner'").first<any>(),
     db.prepare("SELECT COUNT(*) n FROM import_issue WHERE status='open'").first<number>("n"),
-    db.prepare("SELECT local_date, day_type FROM day_override WHERE local_date BETWEEN ? AND ?").bind(prev.start, t).all<any>(),
+    dayTypeOverrides(db, prev.start, t),
   ]);
   const roll = A.rollingAverage(w, A.addDays(t, -27), t);
   const byDate = new Map(w.map(x => [x.date, x]));
   const nutMap = new Map(nut.results.map((n: any) => [n.local_date, n]));
-  const ov = new Map(overrides.results.map((o: any) => [o.local_date, o.day_type]));
+  const ov = overrides;
   const metric = (d: string, m: string) => metrics.results.find((x: any) => x.local_date === d && x.metric === m)?.value ?? null;
   const lb = (kg: number | null | undefined) => (kg == null ? null : A.round(kgToLb(kg)));
 
@@ -406,7 +408,7 @@ api.get("/day/:date", async c => {
   const db = c.env.DB;
   const [n, versions, plan, ov, w, metrics, cyc, rec, sleeps, wos] = await Promise.all([
     db.prepare("SELECT * FROM nutrition_day WHERE local_date = ?").bind(date).first<any>(), loadTargetVersions(db), planOn(db, date),
-    db.prepare("SELECT day_type FROM day_override WHERE local_date = ?").bind(date).first<any>(), effectiveWeights(db, A.addDays(date, -13), date),
+    dayTypeOverrides(db, date, date).then(m => (m.has(date) ? { day_type: m.get(date) } : null)), effectiveWeights(db, A.addDays(date, -13), date),
     db.prepare("SELECT metric, value FROM daily_metric WHERE local_date = ?").bind(date).all<any>(),
     db.prepare("SELECT strain, kilojoule, avg_hr, max_hr, step_count FROM whoop_cycle WHERE local_date = ? AND score_state = 'SCORED' ORDER BY start_at DESC LIMIT 1").bind(date).first<any>(),
     db.prepare(`SELECT r.recovery_score, r.hrv_ms, r.rhr, r.spo2, r.skin_temp_c FROM whoop_recovery r LEFT JOIN whoop_sleep s ON s.id = r.sleep_id LEFT JOIN whoop_cycle c ON c.id = r.cycle_id

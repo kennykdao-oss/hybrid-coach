@@ -1,5 +1,18 @@
 # Changelog
-## Unreleased · Training tracker prototype
+## Unreleased · Training tracker (D-039)
+- New **Train** page:
+  - Week calendar: hold a session and drag it to another day (or use "Move to"), with Undo. The day's training/rest macros follow the schedule.
+  - Lift logging: prescribed sets × reps @ RPE, a suggested top set from last week's top set and RPE, back-offs at 90% of today's top set, optional warm-ups, tap ✓ to log as prescribed.
+  - Session options: short-on-time and low-recovery versions, skip a main lift for a day.
+  - Add, edit or remove exercises for this session or this and later weeks, with Undo.
+  - Run and F45 cards expand to show WHOOP distance, time, pace, heart rate, zones and strain.
+  - F45 switch per week, Block view (top sets, sessions done, mileage, locked 60% deload loads), "Plan around" events that flag colliding sessions, Program view, lb/kg toggle.
+  - Set saves are queued on the phone when there is no signal.
+- Migration `0008_training.sql`: blocks, weeks, sessions, logged sets, exercise changes. Included in the data export.
+- API `/api/training/*` (owner only); computations in `src/analytics/training.ts`. No new MCP tools yet.
+- Tests: 109 server tests (32 new) + browser E2E on an iPhone viewport (start block, log, add/undo/remove exercise, touch drag + undo, low recovery, WHOOP run, F45 switch, events, kg toggle).
+
+## Training tracker prototype
 - `prototype/training/index.html`: clickable phone prototype (synthetic data) of the training tracker: week calendar with press-and-hold drag to move sessions, lift logging (prescribed sets × reps @ RPE, optional warm-ups, back-offs from the day's top set, tap ✓ to log as prescribed, short-on-time and low-recovery versions), run cards with WHOOP metrics, block view with top-set progression, mileage and 60% deload, lb/kg toggle. See D-039.
 - Prototype: add / edit / remove exercises (this session or this and later weeks; renames start a fresh history), skip a main lift for a day, "Plan around" events that flag colliding sessions, heart-rate-cap easy runs, empty log by default with a sample-data preview.
 

@@ -57,12 +57,18 @@ const IC = {
   review: '<path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   coach: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/>',
+  train: '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>', face: '<path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/><path d="M9 9v1.5M15 9v1.5M12 9v4h-1M9 16c1.6 1.3 4.4 1.3 6 0"/>',
 };
 const ico = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>`;
 
 // ---------------- UI helpers ----------------
-function toast(msg) { const t = $("#toast"); t.innerHTML = `<div class="toast">${esc(msg)}</div>`; clearTimeout(toast.h); toast.h = setTimeout(() => (t.innerHTML = ""), 3000); }
+/** Short confirmation. With `undo`, shows an Undo button for 6 seconds. */
+function toast(msg, undo) {
+  const t = $("#toast"); t.innerHTML = `<div class="toast">${esc(msg)}${undo ? `<button class="tundo" type="button">Undo</button>` : ""}</div>`;
+  if (undo) t.querySelector(".tundo").addEventListener("click", async () => { t.innerHTML = ""; try { await undo(); } catch (e) { toast(e.message); } });
+  clearTimeout(toast.h); toast.h = setTimeout(() => (t.innerHTML = ""), undo ? 6000 : 3000);
+}
 function sheet(html) {
   $("#overlay").innerHTML = `<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true">${html}</div></div>`;
   $("#scrim").addEventListener("click", e => { if (e.target.id === "scrim") closeSheet(); });
@@ -169,7 +175,7 @@ function setupScreen(code) {
 }
 
 // ---------------- shell ----------------
-const ROUTES = [["today", "Today"], ["history", "History"], ["coach", "Coach"], ["review", "Review"], ["settings", "Settings"]];
+const ROUTES = [["today", "Today"], ["train", "Train"], ["history", "History"], ["coach", "Coach"], ["review", "Review"], ["settings", "Settings"]];
 let state = { route: "today", home: null };
 function shell() {
   const badge = k => (k === "review" && state.home?.open_issues ? `<span class="badge">${state.home.open_issues}</span>` : "");
@@ -183,7 +189,7 @@ async function route() {
   if (!ROUTES.some(r => r[0] === state.route)) state.route = "today";
   shell();
   const m = $("#main");
-  try { await ({ today, history: historyPage, coach: coachPage, review, settings }[state.route])(m); }
+  try { await ({ today, train: trainPage, history: historyPage, coach: coachPage, review, settings }[state.route])(m); }
   catch (e) { m.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 window.addEventListener("hashchange", () => { if (location.pathname !== "/setup") route(); });
@@ -543,6 +549,351 @@ function weightSheet() {
   $("#ws").addEventListener("click", save);
   inp.addEventListener("keydown", e => { if (e.key === "Enter") save(); });
 }
+
+// ---------------- Train (D-039) ----------------
+// Week calendar (press and hold to drag), lift logging, runs from WHOOP, exercise changes, events, block summary.
+// All loads and suggestions come from /api/training; this file only formats them.
+const TDOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const mdy = iso => `${dObj(iso).getUTCMonth() + 1}/${dObj(iso).getUTCDate()}`;
+const pace = s => (s == null ? "—" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`);
+const tr = state.tr = { week: null, view: "week", open: null, run: {}, editing: null };
+const OUTBOX = "hybrid-train-outbox";
+const outbox = () => { try { return JSON.parse(localStorage.getItem(OUTBOX) || "[]"); } catch { return []; } };
+const setOutbox = q => { try { localStorage.setItem(OUTBOX, JSON.stringify(q)); } catch {} };
+/** Set saves survive a dead gym signal: queued on the phone, retried in order. */
+async function putSet(sid, body) {
+  const q = outbox(); q.push({ sid, body }); setOutbox(q); await flushOutbox();
+}
+async function flushOutbox() {
+  let q = outbox();
+  while (q.length) {
+    const { sid, body } = q[0];
+    try { await call(`/api/training/sessions/${encodeURIComponent(sid)}/sets`, { method: "PUT", body }); }
+    catch (e) { if (e instanceof TypeError) { toast("No signal. Saved on this phone, will sync."); return false; } toast(e.message); }
+    q = outbox(); q.shift(); setOutbox(q);
+  }
+  return true;
+}
+window.addEventListener("online", () => flushOutbox());
+
+async function trainPage(m) {
+  await flushOutbox();
+  const cur = await call("/api/training/current"); tr.cur = cur;
+  const B = cur.block;
+  if (!B) return trainStart(m, cur);
+  if (tr.week == null || tr.week > B.weeks.length) tr.week = B.today?.week ?? 1;
+  const W = B.weeks[tr.week - 1];
+  m.innerHTML = `<div class="head"><div><div class="eyebrow">${esc(B.name.toUpperCase())} · ${esc(fmtShort(B.start_date))} – ${esc(fmtShort(B.end_date))}</div><h1>Training</h1></div>
+    <div class="row"><div class="seg" role="group" aria-label="Units">${["lb", "kg"].map(u => `<button data-unit="${u}" aria-pressed="${cur.unit === u}">${u}</button>`).join("")}</div></div></div>
+    <div class="seg wide" role="group" aria-label="Training views">${[["week", "Week"], ["block", "Block"], ["program", "Program"]].map(([k, l]) => `<button data-tview="${k}" aria-pressed="${tr.view === k}">${l}</button>`).join("")}</div>
+    <div id="tview"></div>`;
+  m.querySelectorAll("[data-unit]").forEach(b => b.addEventListener("click", async () => { try { await call("/api/training/unit", { method: "PUT", body: { unit: b.dataset.unit } }); route(); } catch (e) { toast(e.message); } }));
+  m.querySelectorAll("[data-tview]").forEach(b => b.addEventListener("click", () => { tr.view = b.dataset.tview; route(); }));
+  const v = $("#tview");
+  if (tr.view === "block") return trainBlock(v, B, cur);
+  if (tr.view === "program") return trainProgram(v, B.program);
+  const wk = await call(`/api/training/blocks/${encodeURIComponent(B.id)}/weeks/${tr.week}`); tr.wk = wk;
+  const notes = wk.collisions.map(x => `<div class="tnote">${esc(fmtLong(x.date))} · ${esc(x.events.join(", "))}: <b>${esc(x.title)}</b> is planned that day. Hold it and drag it to another day.</div>`).join("")
+    + (wk.conditioning === "f45" && !wk.deload ? `<div class="tnote info">F45 week: the class is your conditioning, so lift-day finishers are off and the long run moves to Sunday.</div>` : "")
+    + (wk.deload ? `<div class="tnote info">Deload: main lifts use 60% of your best top set from weeks 1–4, fewer sets, RPE 6 or less.</div>` : "");
+  v.innerHTML = `<div class="tweeks" role="group" aria-label="Block week">${B.weeks.map(x => `<button data-tweek="${x.n}" aria-pressed="${x.n === tr.week}">${x.deload ? "Deload" : "Wk " + x.n}<span class="mono">${mdy(x.start)}</span></button>`).join("")}</div>
+    <div class="tbar"><span>Top sets <b class="mono">RPE ${wk.deload ? "≤ 6" : wk.rpe}</b></span><span><b>${esc(W.tag)}</b></span><span><b class="mono">${wk.stats.done}/${wk.stats.required}</b> done</span>
+      <span><b class="mono">${wk.stats.miles != null ? f1(wk.stats.miles) : "–"}</b> / ${f1(wk.stats.planned_miles)} mi</span>
+      <label class="switch"><input type="checkbox" id="t-f45" ${wk.conditioning === "f45" ? "checked" : ""}>F45 this week</label></div>
+    ${notes}<div class="tdays">${wk.days.map((d, i) => `<div class="tday${d.date === cur.today ? " today" : ""}" data-tdate="${esc(d.date)}">
+      <div class="tdn">${TDOW[i]}<span class="mono">${mdy(d.date)}</span>${d.date === cur.today ? `<span class="tdt now">today</span>` : ""}<span class="tdt" title="${esc(d.day_type)}-day macros">${esc(d.day_type)} day</span>
+        ${d.events.map(e => `<span class="tev ${esc(e.kind)}">${esc(e.title)}</span>`).join("")}</div>
+      <div class="tstack">${d.sessions.length ? d.sessions.map(s => tCard(s)).join("") : `<div class="tempty">Rest</div>`}</div></div>`).join("")}</div>
+    <p class="small muted">Hold a session to drag it to another day. Tap to open it.</p>`;
+  v.querySelectorAll("[data-tweek]").forEach(b => b.addEventListener("click", () => { tr.week = +b.dataset.tweek; tr.open = null; route(); }));
+  $("#t-f45").addEventListener("change", async e => { try { await call(`/api/training/blocks/${encodeURIComponent(B.id)}/weeks/${tr.week}`, { method: "PUT", body: { conditioning: e.target.checked ? "f45" : "own" } }); route(); } catch (er) { toast(er.message); } });
+  if (tr.open && tr.run[tr.open]) { const el = v.querySelector(`[data-sid="${CSS.escape(tr.open)}"] .tbody`); if (el) el.innerHTML = runBody(tr.run[tr.open]); }
+}
+function tCard(s) {
+  let sub = "";
+  if (s.main) sub = s.main.deload ? `${s.main.name} ${s.main.sets}×${s.main.reps} @ ${s.main.value ?? "–"} ${tr.cur.unit} (fixed)` : s.main.skipped ? `${s.main.name} skipped` : `${s.main.name} 1×${s.main.top_reps} @ RPE ${s.main.rpe} + back-offs`;
+  else if (s.prim) sub = `${s.prim.name.replace(" (per DB)", "")} ${s.prim.sets}×${s.prim.reps}`;
+  else if (s.kind === "run") sub = `${f1(s.planned_miles)} mi easy` + (s.whoop?.miles != null ? ` · did ${f1(s.whoop.miles)} mi` : "");
+  else sub = s.optional ? "Optional" : "";
+  if (s.whoop?.strain != null) sub += ` · strain ${f1(s.whoop.strain)}`;
+  return `<div class="tcard k-${esc(s.kind)}${s.optional ? " opt" : ""} st-${esc(s.status)}" data-sid="${esc(s.id)}" data-kind="${esc(s.kind)}" tabindex="0" role="button" aria-expanded="${s.kind !== "lift" && tr.open === s.id}">
+    <div class="tct">${esc(s.title)}</div><div class="tcs">${esc(sub)}</div>${s.kind !== "lift" && tr.open === s.id ? `<div class="tbody"><p class="small muted">Loading…</p></div>` : ""}</div>`;
+}
+function runBody(d) {
+  const w = d.whoop, z = w?.zones;
+  const zc = ["#9AA59E", "#5DB8E0", "#4CC27E", "#E0B04A", "#F29B78", "#F07167"];
+  const metrics = w ? `<div class="tmet">${w.miles != null ? `<div><b>${f1(w.miles)}</b>miles${d.run ? ` / ${f1(d.run.planned_miles)}` : ""}</div>` : ""}<div><b>${w.minutes ?? "—"}</b>minutes</div>
+      ${w.pace_s_per_mi ? `<div><b>${pace(w.pace_s_per_mi)}</b>pace /mi</div>` : ""}<div><b>${w.avg_hr ?? "—"}</b>avg HR</div><div><b>${w.max_hr ?? "—"}</b>max HR</div><div><b>${w.strain != null ? f1(w.strain) : "—"}</b>strain</div></div>
+    ${z ? `<div class="tzones" aria-label="Heart-rate zones">${z.pct.map((p, i) => `<span style="width:${p}%;background:${zc[i]}" title="Zone ${i}: ${p}%"></span>`).join("")}</div>
+      ${d.kind === "run" ? `<div class="tnote ${z.over_cap_pct > 15 ? "" : "info"}">${z.over_cap_pct > 15 ? `${z.over_cap_pct}% of this run was over your zone-2 cap. Slow down or walk the hills next time.` : `${100 - z.over_cap_pct}% at or under the zone-2 cap. Easy run done right.`}</div>` : ""}` : ""}
+    <p class="small muted">From WHOOP: ${esc((w.sport || "").replace(/-/g, " "))}, matched by date and sport.</p>`
+    : `${d.run ? `<p class="small" style="margin:0">Planned <b>${f1(d.run.planned_miles)} mi</b>. ${esc(d.run.cue)}</p>` : `<p class="small" style="margin:0">Optional class. Counts as conditioning this week.</p>`}
+      <p class="small muted">Waiting for WHOOP. Distance, heart rate and strain fill in once the activity syncs.</p>
+      ${d.run ? `<div class="row"><input class="inp sm" type="number" inputmode="decimal" step="0.1" min="0" max="100" id="t-mi" placeholder="miles by hand" value="${esc(d.run.manual_miles ?? "")}" aria-label="Miles run"><button class="btn sm" id="t-mi-save">Save miles</button></div>` : ""}`;
+  return metrics + `<div class="row" style="margin-top:10px">${d.status === "done" ? `<button class="btn sm" data-tstatus="planned">Mark not done</button>` : `<button class="btn sm primary" data-tstatus="done">Mark done</button><button class="btn sm ghost" data-tstatus="skipped">Skip</button>`}
+    ${tMoveSelect(d)}</div>`;
+}
+function tMoveSelect(d) {
+  const start = dObj(d.date).getUTCDay(), mon = addDays(d.date, -((start + 6) % 7));
+  return `<select class="btn sm" data-tmove="${esc(d.id)}" aria-label="Move to day">${TDOW.map((x, i) => { const iso = addDays(mon, i); return `<option value="${iso}" ${iso === d.date ? "selected" : ""}>${iso === d.date ? x : "Move to " + x}</option>`; }).join("")}</select>`;
+}
+async function trainStart(m, cur) {
+  m.innerHTML = `<div class="head"><div><div class="eyebrow">POWERBUILD + HYBRID</div><h1>Training</h1></div></div>
+    <section class="sec"><div class="sh"><h2>Start your first block</h2></div>
+      <p class="muted" style="max-width:62ch">Four weeks that build to a peak, then a deload at 60% of your best top sets. Your log starts empty: week 1 is for finding your weights. You can move any session to another day, and change accessories as you go.</p>
+      <div class="row"><div class="field"><label for="t-start">First Monday</label><input class="inp" type="date" id="t-start" value="${esc(cur.next_monday)}"></div>
+      <button class="btn primary" id="t-go" style="align-self:end">Start Block 1</button></div><p class="err" id="t-err" hidden></p></section>
+    <div id="tprog" style="margin-top:28px"></div>`;
+  trainProgram($("#tprog"), cur.program);
+  $("#t-go").addEventListener("click", async () => {
+    try { await call("/api/training/blocks", { method: "POST", body: { start_date: $("#t-start").value } }); tr.week = null; route(); toast("Block 1 is set up."); }
+    catch (e) { $("#t-err").hidden = false; $("#t-err").textContent = e.message; }
+  });
+}
+function trainProgram(v, P) {
+  v.innerHTML = `<section class="sec"><div class="sh"><h2>The program</h2></div>
+    <p class="muted small" style="max-width:62ch">Heavy, low-rep top set on squat, bench and deadlift; 8–15 rep accessories; two easy runs. Top-set reps drop as RPE climbs. Each lift day has a short version: the main lift plus the first two accessories.</p>
+    <div class="tablewrap"><table class="t"><thead><tr><th>Week</th><th>Top set</th><th>Squat / bench</th></tr></thead><tbody>
+      ${P.weeks.map((w, i) => `<tr><td>Wk ${i + 1}</td><td class="mono">RPE ${w.rpe}</td><td class="mono">1×${P.main.squat.top[i]} + ${P.main.squat.bo[i].join("×")}</td></tr>`).join("")}
+      <tr><td>Deload</td><td class="mono">${Math.round(P.deload.pct * 100)}% fixed</td><td class="mono">${P.main.squat.dl.join("×")}</td></tr></tbody></table></div>
+    ${P.slots.map(s => `<div class="tplan"><h4>${TDOW[s.day]} · ${esc(s.title)}</h4><ul>
+      ${s.main ? `<li><b>${esc(P.main[s.main].name)}</b>: top set + back-offs at ${Math.round(P.backoff_pct * 100)}% <span class="faint small">warm-ups optional</span></li>` : ""}
+      ${s.prim ? `<li><b>${esc(s.prim.name)}</b>: ${s.prim.sets.join("/")} sets × ${esc(s.prim.reps.join(" / "))}</li>` : ""}
+      ${(s.acc || []).map(a => `<li>${esc(a.name)} ${a.sets[0]}×${esc(a.reps)} <span class="faint small">RPE ${esc(a.rpe)}${a.opt ? " · if time" : ""}</span></li>`).join("")}
+      ${s.fin ? `<li class="faint">Finisher: ${esc(s.fin.name)} (${s.fin.by.join("→")} ${esc(s.fin.unit)})</li>` : ""}
+      ${s.miles ? `<li>${s.miles.slice(0, -1).join(" → ")} mi, deload ${s.miles[s.miles.length - 1]} mi <span class="faint small">${esc(s.cue)}</span></li>` : ""}
+      ${s.kind === "cond" ? `<li>Only in F45 weeks. Replaces the lift-day finishers.</li>` : ""}</ul></div>`).join("")}</section>`;
+}
+async function trainBlock(v, B, cur) {
+  const [sm, { events }] = await Promise.all([call(`/api/training/blocks/${encodeURIComponent(B.id)}/summary`), call("/api/training/events")]);
+  const u = sm.unit, max = Math.max(1, ...sm.lifts.flatMap(l => l.weeks.map(w => w.value || 0)), ...sm.lifts.map(l => l.deload?.value || 0));
+  const bar = (lab, pct, txt, cls = "") => `<div class="tbr"><span class="mono">${lab}</span><div class="ttr">${pct ? `<div class="tfl ${cls}" style="width:${Math.min(100, pct)}%"></div>` : ""}</div><span class="mono">${txt}</span></div>`;
+  v.innerHTML = `<section class="sec"><div class="sh"><h2>Top sets</h2><span class="small muted">computed from your log</span></div>
+    ${sm.lifts.map(l => `<div class="tlift"><h4>${esc(l.name)}<span>deload ${l.deload?.value != null ? `${l.deload.value} ${u}${l.deload.locked ? " (locked)" : ""}` : "–"}</span></h4>
+      ${l.weeks.map(w => bar("Wk " + w.week, w.value ? (w.value / max) * 100 : 0, w.value != null ? `${w.value} × ${w.reps ?? "?"} @ ${w.rpe ?? "?"}` : `<span class="faint">not logged</span>`)).join("")}
+      ${bar("Deload", l.deload?.value ? (l.deload.value / max) * 100 : 0, l.deload?.value != null ? `${l.deload.value} ${u}` : "–", "dl")}</div>`).join("")}</section>
+    <section class="sec" style="margin-top:26px"><div class="sh"><h2>Sessions done</h2></div>
+      ${sm.weeks.map(w => bar(B.weeks[w.week - 1].deload ? "Deload" : "Wk " + w.week, (w.done / (w.required || 1)) * 100, `${w.done}/${w.required}${w.skipped ? ` · ${w.skipped} skipped` : ""}`)).join("")}</section>
+    <section class="sec" style="margin-top:26px"><div class="sh"><h2>Weekly mileage</h2></div>
+      ${sm.weeks.map(w => bar(B.weeks[w.week - 1].deload ? "Deload" : "Wk " + w.week, ((w.miles ?? 0) / Math.max(1, ...sm.weeks.map(x => x.planned_miles))) * 100, `${w.miles != null ? f1(w.miles) : "–"} / ${f1(w.planned_miles)} mi`, "run")).join("")}</section>
+    <section class="sec" style="margin-top:26px"><div class="sh"><h2>Plan around</h2></div>
+      <p class="small muted" style="margin-top:0;max-width:62ch">Holidays, trips and busy stretches. The week view flags any session that lands on one, and the weekly check-in looks ahead so we can move things before they collide.</p>
+      ${events.length ? events.map(e => `<div class="tevrow"><span class="tev ${esc(e.kind)}">${esc(e.kind)}</span><div>${esc(e.title)}<div class="small muted">${esc(fmtLong(e.start_date))}${e.end_date !== e.start_date ? " – " + esc(fmtLong(e.end_date)) : ""}</div></div><button class="btn sm ghost danger" data-tdelev="${esc(e.id)}">Remove</button></div>`).join("") : `<p class="small muted">Nothing planned yet.</p>`}
+      <form class="tevform" id="t-evform"><div class="field"><label for="t-ev-t">What</label><input class="inp" id="t-ev-t" maxlength="80" placeholder="e.g. Work trip"></div>
+        <div class="field"><label for="t-ev-a">From</label><input class="inp" type="date" id="t-ev-a"></div><div class="field"><label for="t-ev-b">To</label><input class="inp" type="date" id="t-ev-b"></div>
+        <div class="field"><label for="t-ev-k">Type</label><select class="inp" id="t-ev-k"><option value="busy">Busy</option><option value="travel">Travel</option><option value="holiday">Holiday</option></select></div>
+        <button class="btn primary" type="submit">Add</button></form></section>
+    <section class="sec" style="margin-top:26px"><div class="sh"><h2>After the deload: block review</h2></div>
+      <p class="small muted" style="margin-top:0;max-width:62ch">HYBRID builds the block summary, we go through it together in the Coach page, the coach proposes the next block, and nothing changes until you approve it with Face ID.</p></section>`;
+  v.querySelectorAll("[data-tdelev]").forEach(b => b.addEventListener("click", async () => { try { await call(`/api/training/events/${encodeURIComponent(b.dataset.tdelev)}`, { method: "DELETE" }); route(); } catch (e) { toast(e.message); } }));
+  $("#t-evform").addEventListener("submit", async e => { e.preventDefault();
+    try { await call("/api/training/events", { method: "POST", body: { title: $("#t-ev-t").value, start_date: $("#t-ev-a").value, end_date: $("#t-ev-b").value || null, kind: $("#t-ev-k").value } }); toast("Added. Sessions on those days get flagged."); route(); }
+    catch (er) { toast(er.message); } });
+}
+
+// ---------- week interactions ----------
+async function openCard(el) {
+  const id = el.dataset.sid, kind = el.dataset.kind;
+  if (kind === "lift") return sessionSheet(id);
+  tr.open = tr.open === id ? null : id;
+  if (!tr.open) return route();
+  route();
+  try { tr.run[id] = await call(`/api/training/sessions/${encodeURIComponent(id)}`); const b = document.querySelector(`[data-sid="${CSS.escape(id)}"] .tbody`); if (b) b.innerHTML = runBody(tr.run[id]); }
+  catch (e) { toast(e.message); }
+}
+async function patchSession(id, body, msg, undoBody) {
+  try { await call(`/api/training/sessions/${encodeURIComponent(id)}`, { method: "PATCH", body }); delete tr.run[id]; if (msg) toast(msg, undoBody ? () => patchSession(id, undoBody) : null); return true; }
+  catch (e) { toast(e.message); return false; }
+}
+async function moveSession(id, date) {
+  const card = tr.wk?.days.flatMap(d => d.sessions).find(s => s.id === id), from = card?.date;
+  if (!from || from === date) return;
+  if (await patchSession(id, { scheduled_date: date })) {
+    await route();
+    const day = tr.wk.days.find(d => d.date === date), others = day?.sessions.filter(s => s.id !== id).map(s => s.title) || [];
+    const lower = tr.wk.days.flatMap(d => d.sessions).filter(s => s.main && /Squat|Deadlift/.test(s.main.name)).map(s => s.date).sort();
+    let msg = `Moved ${card.title} to ${fmtLong(date)}.`;
+    if (lower.length === 2 && daysBetween(lower[0], lower[1]) <= 1 && /Squat|Deadlift/.test(card.main?.name || "")) msg += " Squat and deadlift days are now back-to-back.";
+    else if (others.length) msg += ` Shares the day with ${others.join(", ")}.`;
+    else msg += ` ${TDOW[(dObj(date).getUTCDay() + 6) % 7]} now uses training-day macros.`;
+    toast(msg, async () => { await patchSession(id, { scheduled_date: from }); route(); });
+  }
+}
+document.addEventListener("change", async e => {
+  const t = e.target;
+  if (t.dataset?.tmove) { const id = t.dataset.tmove, inSheet = !!t.closest("#tsheet"); await moveSession(id, t.value); if (inSheet) sessionSheet(id, true); }
+});
+document.addEventListener("click", async e => {
+  const b = e.target.closest?.("button[data-tstatus]");
+  if (b && tr.open) { const id = tr.open, st = b.dataset.tstatus; if (await patchSession(id, { status: st }, st === "done" ? "Marked done." : st === "skipped" ? "Skipped. It stays blank, not zero." : null)) route(); return; }
+  if (e.target.id === "t-mi-save" && tr.open) { const v = $("#t-mi").value; if (await patchSession(tr.open, { run_miles_manual: v === "" ? null : +v }, "Miles saved.")) route(); return; }
+  const c = e.target.closest?.(".tcard");
+  if (c && !tDrag.justDragged && !e.target.closest(".tbody")) openCard(c);
+});
+document.addEventListener("keydown", e => { const c = e.target.closest?.(".tcard"); if (c && (e.key === "Enter" || e.key === " ") && e.target === c) { e.preventDefault(); openCard(c); } });
+
+// Press-and-hold drag. Touch uses touch events (iOS Safari has no HTML5 drag-and-drop on touch; pointer events are cancelled once
+// the page starts scrolling). Holding still 380 ms lifts the card and the next touchmove is cancelled, so the page doesn't scroll.
+const tDrag = { press: null, drag: null, justDragged: false };
+function tDown(target, x, y) {
+  const c = target.closest?.(".tcard"); if (!c || target.closest(".tbody,select,button,input")) return;
+  tDrag.press = { c, x, y, timer: setTimeout(tLift, 380) }; c.classList.add("pressing");
+}
+function tLift() {
+  const p = tDrag.press; if (!p) return; const r = p.c.getBoundingClientRect(), g = p.c.cloneNode(true);
+  g.classList.remove("pressing"); g.classList.add("tghost"); Object.assign(g.style, { width: r.width + "px", left: r.left + "px", top: r.top + "px" });
+  document.body.appendChild(g); p.c.classList.add("lifting"); p.c.classList.remove("pressing");
+  tDrag.drag = { c: p.c, g, dx: p.x - r.left, dy: p.y - r.top, over: null }; tDrag.press = null; document.body.classList.add("noselect");
+  try { navigator.vibrate?.(12); } catch {}
+}
+function tMove(x, y) {
+  const p = tDrag.press;
+  if (p && Math.hypot(x - p.x, y - p.y) > 8) { clearTimeout(p.timer); p.c.classList.remove("pressing"); tDrag.press = null; return false; }
+  const d = tDrag.drag; if (!d) return false;
+  d.g.style.left = x - d.dx + "px"; d.g.style.top = y - d.dy + "px";
+  const el = document.elementFromPoint(x, y)?.closest(".tday");
+  if (d.over && d.over !== el) d.over.classList.remove("over");
+  if (el) { el.classList.add("over"); d.over = el; } else d.over = null;
+  if (y < 70) scrollBy(0, -12); else if (y > innerHeight - 90) scrollBy(0, 12);
+  return true;
+}
+function tUp(cancel) {
+  const p = tDrag.press; if (p) { clearTimeout(p.timer); p.c.classList.remove("pressing"); tDrag.press = null; }
+  const d = tDrag.drag; if (!d) return; tDrag.drag = null; d.g.remove(); d.c.classList.remove("lifting"); document.body.classList.remove("noselect");
+  if (d.over) { d.over.classList.remove("over"); if (!cancel) moveSession(d.c.dataset.sid, d.over.dataset.tdate); }
+  tDrag.justDragged = true; setTimeout(() => (tDrag.justDragged = false), 60);
+}
+document.addEventListener("touchstart", e => { if (e.touches.length === 1) tDown(e.target, e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+document.addEventListener("touchmove", e => { const t = e.touches[0]; if (tMove(t.clientX, t.clientY) && e.cancelable) e.preventDefault(); }, { passive: false });
+document.addEventListener("touchend", () => tUp(false));
+document.addEventListener("touchcancel", () => tUp(true));
+document.addEventListener("pointerdown", e => { if (e.pointerType !== "touch" && e.button === 0) tDown(e.target, e.clientX, e.clientY); });
+document.addEventListener("pointermove", e => { if (e.pointerType !== "touch" && tMove(e.clientX, e.clientY)) e.preventDefault(); });
+document.addEventListener("pointerup", e => { if (e.pointerType !== "touch") tUp(false); });
+document.addEventListener("contextmenu", e => { if (e.target.closest?.(".tcard")) e.preventDefault(); });
+
+// ---------- session sheet (lifts) ----------
+async function sessionSheet(id, keepScroll) {
+  let d; try { d = await call(`/api/training/sessions/${encodeURIComponent(id)}`); } catch (e) { toast(e.message); return; }
+  tr.sess = d; const u = d.unit, y = keepScroll ? $("#tsheet")?.scrollTop : 0;
+  const short = d.flags.short_version, low = d.flags.low_recovery;
+  const accs = d.accessories.filter(a => !(short && a.opt)), hidden = d.accessories.length - accs.length;
+  let h = `<div class="tsheet" id="tsheet" role="dialog" aria-modal="true" aria-label="${esc(d.title)}"><div class="tin">
+    <div class="tsh"><button class="tback" data-tclose aria-label="Back to week">‹</button><h2>${esc(d.title)}<small>${esc(fmtLong(d.date))} · ${d.deload ? "Deload · RPE ≤ 6" : `Week ${d.week} · top set RPE ${d.rpe}`}</small></h2>${tMoveSelect(d)}</div>`;
+  if (d.low_recovery_suggested) h += `<div class="trecov"><span class="big">${d.recovery}%</span><p>WHOOP recovery is low. Low-recovery version: top set capped at RPE 7, 2 back-offs, no finisher.</p>
+    <button class="btn sm ${low ? "primary" : ""}" data-tflag="low_recovery" aria-pressed="${low}">${low ? "Using it" : "Use it"}</button></div>`;
+  h += `<div class="topts"><label class="switch"><input type="checkbox" data-tflag="short_version" ${short ? "checked" : ""}>Short on time: main lift + 2 accessories</label></div>`;
+  if (d.flags.main_skipped) h += `<div class="tex skipped"><span class="txn">${esc((d.main || d.prim).name)}</span><span class="small muted">skipped this session</span><button class="btn sm ghost" data-tflag="main_skipped" data-off>Restore</button></div>`;
+  else if (d.main) h += mainBlock(d, u); else if (d.prim) h += workBlock(d, d.prim, u, true);
+  for (const a of accs) h += tr.editing === a.key ? exForm(d, a) : workBlock(d, a, u, false);
+  if (hidden) h += `<p class="small muted">${hidden} “if time” exercise${hidden > 1 ? "s" : ""} hidden. Turn off “Short on time” to see them.</p>`;
+  h += tr.editing === "new" ? exForm(d, null) : `<button class="btn tadd" data-tedit="new">+ Add exercise</button>`;
+  if (d.finisher) h += `<div class="tex"><div class="txh"><span class="txn">Finisher</span><span class="small muted">optional</span></div><div class="small muted">${esc(d.finisher.name)} × ${d.finisher.target} ${esc(d.finisher.unit)}</div>
+    <div class="tsets norpe"><span class="tlab">Done</span><input class="tin-n" inputmode="numeric" id="t-fin" value="${esc(d.finisher.done ?? "")}" placeholder="${d.finisher.target}" aria-label="Finisher ${esc(d.finisher.unit)} done"><span class="tlab">${esc(d.finisher.unit)}</span><span></span></div></div>`;
+  else if (d.finisher_off === "f45") h += `<p class="small muted">Finisher off this week: F45 is your conditioning.</p>`;
+  const w = d.whoop;
+  h += `<div class="tex"><div class="txh"><span class="txn">From WHOOP</span></div><p class="small muted" style="margin:2px 0 0">${w ? `${esc((w.sport || "").replace(/-/g, " "))} · ${w.minutes ?? "—"} min · avg HR ${w.avg_hr ?? "—"} · strain <b class="mono">${w.strain != null ? f1(w.strain) : "—"}</b>` : "Strain and heart rate attach here once the WHOOP activity syncs."}</p></div>
+    <div class="row" style="margin-top:16px">${d.status === "done" ? `<button class="btn" data-tfinish="planned">Reopen session</button>` : `<button class="btn primary" data-tfinish="done">Finish session</button><button class="btn ghost" data-tfinish="skipped">Skip session</button>`}<button class="btn ghost" data-tclose>Back to week</button></div></div></div>`;
+  $("#overlay").innerHTML = h; document.body.classList.add("locked");
+  const sh = $("#tsheet"); if (y) sh.scrollTop = y;
+  if (tr.editing) sh.querySelector("[data-exform] input")?.focus();
+}
+const setRow = (lab, sub, key, kind, i, o, ph, withRpe, locked) => `<span class="tlab"><b>${lab}</b>${sub}</span>
+  <input class="tin-n" inputmode="decimal" data-sk="${esc(key)}" data-kind="${kind}" data-i="${i}" data-f="w" value="${esc(o?.value ?? "")}" placeholder="${esc(ph.w ?? "")}" aria-label="${lab} weight" ${locked ? "disabled" : ""}>
+  <input class="tin-n" inputmode="numeric" data-sk="${esc(key)}" data-kind="${kind}" data-i="${i}" data-f="r" value="${esc(o?.reps ?? "")}" placeholder="${esc(ph.r ?? "")}" aria-label="${lab} reps">
+  ${withRpe ? `<input class="tin-n" inputmode="decimal" data-sk="${esc(key)}" data-kind="${kind}" data-i="${i}" data-f="rpe" value="${esc(o?.rpe ?? "")}" placeholder="${esc(ph.rpe ?? "")}" aria-label="${lab} RPE">` : ""}
+  <button class="tck" data-tck="${esc(key)}|${kind}|${i}" aria-pressed="${!!o?.done}" aria-label="Log ${lab} as prescribed"></button>`;
+function mainBlock(d, u) {
+  const M = d.main, at = (arr, i) => arr.find(x => x.i === i);
+  if (M.deload) {
+    const D = M.deload;
+    return `<div class="tex"><div class="txh"><span class="txn">${esc(M.name)}</span><span class="trpe">RPE ≤ 6</span><button class="tlink" data-tflag="main_skipped">Skip today</button></div>
+      <div class="small muted">${D.sets}×${D.reps} at a fixed weight</div><div class="tsug"><span class="tlock">Locked</span> <b>${D.value ?? "–"} ${u}</b> · ${D.from ? `${Math.round(D.pct * 100)}% of your best top set, ${D.from.value} ${u} × ${D.from.reps ?? "?"} (week ${D.from.week})` : "needs logged top sets from weeks 1–4"}</div>
+      <div class="tsets"><span></span><span class="thd">${u}</span><span class="thd">reps</span><span class="thd">RPE</span><span></span>
+      ${Array.from({ length: D.sets }, (_, i) => setRow("S" + (i + 1), `×${D.reps}`, "main", "backoff", i, at(M.logged.work, i), { w: D.value, r: D.reps }, true, true)).join("")}</div></div>`;
+  }
+  const S = M.top.suggest, R = { easy: "felt easy → add", on_target: "on target → small step", hard: "felt hard → hold", no_rpe: "no RPE logged → hold" };
+  const why = S.value == null ? `Week 1: work up to a set of ${M.top.reps} that feels like RPE ${M.top.rpe} (3 left), then log it.`
+    : `Week ${M.top.last.week}: ${M.top.last.value} ${u} × ${M.top.last.reps ?? "?"} @ RPE ${M.top.last.rpe ?? "?"}, ${R[S.reason]}${S.step ? ` ${S.step} ${u}` : ""}.`;
+  const W = M.logged.warmup;
+  return `<div class="tex"><div class="txh"><span class="txn">${esc(M.name)}</span><span class="trpe">RPE ${M.top.rpe}</span><button class="tlink" data-tflag="main_skipped">Skip today</button></div>
+    <div class="small muted">Top set 1×${M.top.reps}, then ${M.backoff.sets}×${M.backoff.reps} back-offs at ${Math.round(M.backoff.pct * 100)}% of today's top set</div>
+    <div class="tsug">${S.value != null ? `Suggested <b>${S.value} ${u}</b> · ` : ""}${esc(why)}</div>
+    <details class="twarm" ${W.some(x => x.value != null || x.reps != null) ? "open" : ""}><summary>Warm-up sets (optional)</summary><div class="tsets norpe"><span></span><span class="thd">${u}</span><span class="thd">reps</span><span></span>
+      ${M.warmups.map((x, i) => setRow("W" + (i + 1), x.label, "main", "warmup", i, at(W, i), { w: x.value, r: x.reps }, false)).join("")}</div></details>
+    <div class="tsets"><span></span><span class="thd">${u}</span><span class="thd">reps</span><span class="thd">RPE</span><span></span>
+      ${setRow("Top", `1×${M.top.reps}`, "main", "top", 0, M.logged.top, { w: S.value, r: M.top.reps, rpe: M.top.rpe }, true)}
+      ${Array.from({ length: M.backoff.sets }, (_, i) => setRow("B" + (i + 1), `×${M.backoff.reps}`, "main", "backoff", i, at(M.logged.backoff, i), { w: M.backoff.value, r: M.backoff.reps }, true)).join("")}</div></div>`;
+}
+function workBlock(d, a, u, isPrim) {
+  const at = i => a.logged.find(x => x.i === i);
+  const ctl = isPrim ? `<button class="tlink" data-tflag="main_skipped">Skip today</button>` : `<button class="tlink" data-tedit="${esc(a.key)}" aria-label="Edit ${esc(a.name)}">Edit</button>`;
+  return `<div class="tex${a.opt ? " optional" : ""}"><div class="txh"><span class="txn">${esc(a.name)}${a.added ? `<span class="ttag">added</span>` : ""}</span><span class="trpe">RPE ${esc(a.rpe)}</span>${ctl}</div>
+    <div class="small muted">${a.sets}×${esc(a.reps)}${a.key === "pu" ? " · weight = added load, blank = bodyweight" : ""}</div>
+    ${a.last ? `<div class="tsug">${a.locked ? `<span class="tlock">Locked</span> <b>${a.placeholder} ${u}</b> · 60% of week ${a.last.week}` : `Last: <b>${a.last.value} ${u}</b> × ${a.last.reps ?? "?"} (${esc(fmtShort(a.last.date))})`}</div>` : ""}
+    <div class="tsets norpe"><span></span><span class="thd">${u}</span><span class="thd">reps</span><span></span>
+      ${Array.from({ length: a.sets }, (_, i) => setRow("S" + (i + 1), "", a.key, "work", i, at(i), { w: a.placeholder, r: String(a.reps).split(/[–/-]/)[0] }, false)).join("")}</div></div>`;
+}
+function exForm(d, a) {
+  return `<div class="tex tedit"><form data-exform="${esc(d.id)}" data-key="${esc(a?.key || "")}" novalidate>
+    <div class="field"><label>Exercise</label><input class="inp" name="name" list="t-lib" value="${esc(a?.name || "")}" maxlength="80" autocomplete="off" placeholder="Pick or type a name"></div>
+    <datalist id="t-lib">${d.library.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
+    <div class="tg3"><div class="field"><label>Sets</label><input class="inp" name="sets" inputmode="numeric" value="${esc(a?.sets ?? 3)}"></div>
+      <div class="field"><label>Reps</label><input class="inp" name="reps" maxlength="20" value="${esc(a?.reps ?? "10–12")}"></div>
+      <div class="field"><label>RPE</label><input class="inp" name="rpe" maxlength="10" value="${esc(a ? String(a.rpe).replace("≤ ", "") : "8")}"></div></div>
+    <label class="tradio"><input type="checkbox" name="opt" ${a?.opt ? "checked" : ""}>“If time”: hidden when short on time</label>
+    <fieldset><legend class="small muted">Apply to</legend><label class="tradio"><input type="radio" name="scope" value="session" checked>This session only</label>
+      <label class="tradio"><input type="radio" name="scope" value="block">This session and every later week</label></fieldset>
+    <p class="err" hidden></p>
+    <div class="row"><button class="btn primary" type="submit">${a ? "Save" : "Add exercise"}</button><button class="btn" type="button" data-tedit="">Cancel</button>${a ? `<button class="btn ghost danger" type="button" data-tremove="${esc(a.key)}">Remove</button>` : ""}</div></form></div>`;
+}
+async function exChange(body, msg) {
+  const d = tr.sess;
+  try { const r = await call(`/api/training/sessions/${encodeURIComponent(d.id)}/exercises`, { method: "POST", body }); tr.editing = null; await sessionSheet(d.id, true);
+    toast(msg, async () => { await call("/api/training/changes/revert", { method: "POST", body: { ids: r.change_ids } }); sessionSheet(d.id, true); }); }
+  catch (e) { const p = document.querySelector("[data-exform] .err"); if (p) { p.hidden = false; p.textContent = e.message; } else toast(e.message); }
+}
+function rowBody(key, kind, i) {
+  const q = f => document.querySelector(`#tsheet [data-sk="${CSS.escape(key)}"][data-kind="${kind}"][data-i="${i}"][data-f="${f}"]`);
+  const num = el => (el && el.value.trim() !== "" && isFinite(+el.value) ? +el.value : null);
+  const ck = document.querySelector(`#tsheet [data-tck="${CSS.escape(`${key}|${kind}|${i}`)}"]`);
+  const wEl = q("w");
+  return { exercise_key: key, kind, set_index: +i, weight: wEl?.disabled ? num({ value: wEl.placeholder }) : num(wEl), reps: num(q("r")) == null ? null : Math.round(num(q("r"))), rpe: num(q("rpe")), done: ck?.getAttribute("aria-pressed") === "true", unit: tr.sess.unit };
+}
+document.addEventListener("change", async e => {
+  const t = e.target; if (!t.closest?.("#tsheet")) return;
+  if (t.dataset.sk) { await putSet(tr.sess.id, rowBody(t.dataset.sk, t.dataset.kind, t.dataset.i)); if (t.dataset.kind === "top" && t.dataset.f === "w") sessionSheet(tr.sess.id, true); return; }
+  if (t.dataset.tflag === "short_version") { if (await patchSession(tr.sess.id, { short_version: t.checked })) sessionSheet(tr.sess.id, true); return; }
+  if (t.id === "t-fin") patchSession(tr.sess.id, { finisher_done: t.value === "" ? null : +t.value });
+});
+document.addEventListener("click", async e => {
+  const t = e.target.closest?.("#tsheet button"); if (!t) return;
+  const id = tr.sess?.id;
+  if (t.hasAttribute("data-tclose")) return closeTrainSheet();
+  if (t.dataset.tck) {
+    const [key, kind, i] = t.dataset.tck.split("|"), on = t.getAttribute("aria-pressed") !== "true";
+    if (on) document.querySelectorAll(`#tsheet [data-sk="${CSS.escape(key)}"][data-kind="${kind}"][data-i="${i}"]`).forEach(x => { if (x.value === "" && x.placeholder !== "") x.value = x.placeholder; });
+    t.setAttribute("aria-pressed", on);
+    await putSet(id, rowBody(key, kind, i)); if (kind === "top") sessionSheet(id, true); return; }
+  if (t.dataset.tflag === "low_recovery") { if (await patchSession(id, { low_recovery: !tr.sess.flags.low_recovery })) sessionSheet(id, true); return; }
+  if (t.dataset.tflag === "main_skipped") { const off = t.hasAttribute("data-off");
+    if (await patchSession(id, { main_skipped: !off }, off ? null : "Main lift skipped this session. It stays blank in your log, not zero.", off ? null : { main_skipped: false })) sessionSheet(id, true); return; }
+  if (t.dataset.tedit !== undefined) { tr.editing = t.dataset.tedit || null; sessionSheet(id, true); return; }
+  if (t.dataset.tremove) { const f = t.closest("form"), a = tr.sess.accessories.find(x => x.key === t.dataset.tremove), scope = f.querySelector("[name=scope]:checked").value;
+    exChange({ op: "remove", scope, exercise_key: a.key }, `${a.name} removed ${scope === "block" ? "from this and later weeks" : "from this session"}.`); return; }
+  if (t.dataset.tfinish) { const st = t.dataset.tfinish;
+    if (await patchSession(id, { status: st }, st === "done" ? "Session saved. Strain attaches from WHOOP." : st === "skipped" ? "Session skipped. It stays blank, not zero." : null)) {
+      if (st === "planned") sessionSheet(id, true); else closeTrainSheet(); } }
+});
+document.addEventListener("submit", e => {
+  const f = e.target; if (!f.dataset?.exform) return; e.preventDefault();
+  const el = f.elements, name = el.name.value.trim(), sets = parseInt(el.sets.value, 10), err = f.querySelector(".err");
+  if (!name || !(sets >= 1 && sets <= 10)) { err.hidden = false; err.textContent = !name ? "Give the exercise a name." : "Sets must be a whole number from 1 to 10."; return; }
+  const data = { name, sets, reps: el.reps.value.trim() || "10", rpe: el.rpe.value.trim(), opt: el.opt.checked }, scope = f.querySelector("[name=scope]:checked").value, key = f.dataset.key;
+  exChange(key ? { op: "edit", scope, exercise_key: key, data } : { op: "add", scope, data }, `${name} ${key ? "updated" : "added"} ${scope === "block" ? "for this and later weeks" : "for this session"}.`);
+});
+const closeTrainSheet = () => { closeSheet(); document.body.classList.remove("locked"); tr.editing = null; route(); };
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#tsheet")) closeTrainSheet(); });
 
 // ---------------- boot ----------------
 async function boot() {

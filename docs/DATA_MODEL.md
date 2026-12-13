@@ -176,6 +176,23 @@ CREATE TABLE alert (id TEXT PRIMARY KEY, rule_key TEXT, fingerprint TEXT, fired_
 CREATE TABLE integration_credential_ref (source_id TEXT PRIMARY KEY, kv_key TEXT, scopes TEXT, expires_at TEXT, revoked_at TEXT);
 ```
 
+## Training (migration 0008, D-039)
+```sql
+CREATE TABLE training_block (id, name, start_date /* Monday */, weeks, deload, program_json /* snapshot */, deload_json /* frozen 60% loads */,
+  status /* active|completed|cancelled */, origin /* owner|approved_proposal */, created_at, updated_at);
+CREATE TABLE training_week (block_id, week, conditioning /* own|f45 */, updated_at, PRIMARY KEY (block_id, week));
+CREATE TABLE training_session (id, block_id, week, slot, planned_date, scheduled_date, f45_only, status /* planned|done|skipped */,
+  main_skipped, low_recovery, short_version, finisher_done, run_miles_manual, notes, completed_at, created_at, updated_at, UNIQUE (block_id, week, slot));
+CREATE TABLE training_set (id, session_id, exercise_key, exercise_name, kind /* warmup|top|backoff|work */, set_index,
+  weight_kg /* kg canonical; NULL = not logged */, reps, rpe, done, created_at, updated_at, UNIQUE (session_id, exercise_key, kind, set_index));
+CREATE TABLE training_exercise_change (id, block_id, slot, scope /* session|block */, session_id, from_week, op /* add|edit|remove */,
+  exercise_key, data_json, actor, created_at, reverted_at);
+```
+- The program is copied into the block when it is created, so changing `src/trainingProgram.ts` never rewrites an existing block.
+- Exercise changes are append-only and replayed in order (`T.applyChanges`); Undo sets `reverted_at`. A rename is a remove plus an add with a new key, so the new exercise starts its own history.
+- Moves and status changes of a session are logged in `correction` (actor = owner). Days inside a block are rest days unless a session is scheduled there; a manual `day_override` still wins.
+- Holidays, trips and busy stretches are `context_item` rows (kind holiday|travel|busy, source owner).
+
 ## Key rules
 - **Idempotency:** `raw_record` has a unique key on source + type + external id + payload hash. Re-imports are no-ops. A changed payload for the same external id creates a new raw row, supersedes the old one, and logs a `correction` (actor = source).
 - **Conflict policy:** canonical values come from the highest-priority *available* source per field (nutrition: Cronometer CSV > Apple Health > workbook; weight: manual > scale > workbook; recovery: WHOOP only). If two sources disagree by more than a tolerance (kcal > 50, weight > 0.3 kg), the conflict becomes an `import_issue` and the existing value stays.
