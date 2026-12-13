@@ -5,7 +5,7 @@ compatibility_date = "2026-11-01"
 
 # UTC. 04:00 ≈ 23:00 ET (EST) / 00:00 (EDT); 11:30 ≈ 06:30 / 07:30 ET. Single fixed times (comma lists were rejected).
 [triggers]
-crons = ["0 4 * * *", "30 11 * * *"]
+crons = ["0 4 * * *", "30 11 * * *", "0 * * * *"]
 
 [[d1_databases]]
 binding = "DB"
@@ -29,5 +29,7 @@ TZ_DEFAULT = "America/New_York"
 RP_NAME = "HYBRID"
 RP_ID = "hybrid.kennykdao.workers.dev"
 ORIGIN = "https://hybrid.kennykdao.workers.dev"
+# Where the weekly check-in reminder opens: the HYBRID Coach page (private Claude artifact, opens only for the owner).
+COACH_URL = "https://claude.ai/artifact/21yDjj1CRbenYGjN62d8jy"
 # local dev overrides RP_ID / ORIGIN in .dev.vars
 # Secrets (wrangler secret put): OWNER_TOKEN, TOKEN_ENCRYPTION_KEY (32 random bytes, base64). WHOOP app credentials are entered in Settings and stored encrypted.

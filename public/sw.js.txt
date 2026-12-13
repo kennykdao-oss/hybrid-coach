@@ -1,0 +1,27 @@
+// HYBRID service worker: phone notifications only (D-041). No caching: the app always loads fresh from the server.
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
+
+// Only links back into HYBRID or to the private Coach page in Claude are opened.
+const safeUrl = u => {
+  try { const url = new URL(u || "/#today", self.location.origin);
+    return url.origin === self.location.origin || url.origin === "https://claude.ai" ? url.href : new URL("/#today", self.location.origin).href;
+  } catch { return new URL("/#today", self.location.origin).href; }
+};
+
+self.addEventListener("push", e => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch {}
+  e.waitUntil(self.registration.showNotification(String(d.title || "HYBRID").slice(0, 120), {
+    body: String(d.body || "").slice(0, 400), tag: String(d.tag || "hybrid"), icon: "/icon-180.png", badge: "/icon-180.png", data: { url: safeUrl(d.url) } }));
+});
+
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const href = safeUrl(e.notification.data && e.notification.data.url), same = new URL(href).origin === self.location.origin;
+  e.waitUntil((async () => {
+    if (same) for (const c of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) {
+      if ("focus" in c) { try { await c.navigate(href); } catch {} return c.focus(); }
+    }
+    return self.clients.openWindow(href);
+  })());
+});

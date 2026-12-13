@@ -119,7 +119,7 @@ sequenceDiagram
 | Import CLI | Python 3 + openpyxl (Mac) | Parse workbook, CSV and Health export.zip → canonical JSON → `POST /ingest/batch` | Keeps CPU-heavy, untrusted-file parsing off the server. Dry-run mode prints an import summary |
 | Dashboard | Preact + uPlot (tiny), installable PWA | 6 pages (see prototype) | No third-party analytics; strict CSP |
 | MCP server | Hand-written Streamable HTTP (JSON) + OAuth 2.1 on D1 (D-033, D-034) | 10 read tools (incl. `get_training`), 5 propose/record tools | No tool can approve or change active targets or the training schedule |
-| Notifier | Cloudflare Email Routing `send_email` binding | Alerts, weekly-ready, missing-data nudges | Max 1 nudge/day; alert dedup 7 days |
+| Notifier | Web Push to the home-screen app (`src/notify.ts`, `src/webpush.ts`, `public/sw.js.txt`), hourly cron | Sunday check-in (+ 6 PM follow-up if not done), training-day morning, evening log nudge (D-041) | Each reminder at most once per local day (`notification_log`); per-reminder on/off and time in Settings. Email (Cloudflare Email Routing) not used: needs a custom domain |
 | Backup | Cron → JSON export to private R2 bucket. Mac launchd `hybrid-backup` pulls weekly | Restore script tested in Phase 7 | Optional age-encryption of backups |
 
 ## 5. Automation strategy (real schedulers, not UI promises)

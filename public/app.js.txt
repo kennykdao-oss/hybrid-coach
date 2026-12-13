@@ -313,13 +313,14 @@ async function settings(m) {
       ${passkeys.map(p => `<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${esc(p.label || "Passkey")}</b><div class="small muted">added ${esc(fmtShort(p.created_at.slice(0, 10)))}${p.last_used_at ? ` · last used ${esc(fmtShort(p.last_used_at.slice(0, 10)))}` : ""}${p.backed_up ? " · synced via iCloud Keychain" : ""}</div></div>
         ${passkeys.length > 1 ? `<button class="btn sm ghost danger" data-del="${esc(p.id)}">Remove</button>` : ""}</div>`).join("")}
       <div id="newdev"></div></section>
+    <section class="sec c12" id="notif"><div class="sh"><h2>Notifications</h2><span id="nt-pill"></span></div><div id="nt-body"><p class="muted small">Loading…</p></div></section>
     <section class="sec c12" id="claude"><div class="sh"><h2>Claude connector</h2><span id="cc-pill"></span></div><div id="cc-body"><p class="muted small">Loading…</p></div></section>
     <section class="sec c12" id="iphone"><div class="sh"><h2>iPhone Shortcut (Apple Health)</h2><span id="ip-pill"></span></div><div id="ip-body"><p class="muted small">Loading…</p></div></section>
     <section class="sec c12" id="whoop"><div class="sh"><h2>WHOOP</h2><span id="wh-pill"></span></div><div id="wh-body"><p class="muted small">Loading…</p></div></section>
     <section class="sec c6"><div class="sh"><h2>Your data</h2></div><p class="small muted" style="margin-top:0">Download everything HYBRID stores about you as one JSON file.</p><button class="btn" id="export">Export everything</button></section>
     <section class="sec c6"><div class="sh"><h2>Session</h2></div><div class="row"><button class="btn" id="logout">Sign out</button><button class="btn ghost danger" id="logout-all">Sign out on all devices</button></div></section>
   </div>`;
-  phaseCard(); whoopCard(); iphoneCard(); connectorCard();
+  phaseCard(); notifCard(); whoopCard(); iphoneCard(); connectorCard();
   $("#goal-save").addEventListener("click", async () => { try { await call("/api/goal", { method: "PUT", body: { goal_weight_lb: +$("#goal").value } }); toast("Goal saved"); } catch (e) { toast(e.message); } });
   $("#add-dev").addEventListener("click", async () => {
     try { const r = await call("/api/auth/setup-code", { method: "POST", body: { label: "Added from Settings" } });
@@ -334,6 +335,61 @@ async function settings(m) {
     } catch (e) { toast(e.message); } });
   $("#logout").addEventListener("click", async () => { await call("/auth/logout", { method: "POST" }); boot(); });
   $("#logout-all").addEventListener("click", async () => { await call("/api/auth/sign-out-everywhere", { method: "POST" }); boot(); });
+}
+
+// ---------------- Notifications (D-041) ----------------
+const hourLabel = h => `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`;
+const NOTIF = [["checkin", "Weekly check-in", "Sundays. Opens your Coach page. If you haven't done it by 6 PM, one more reminder."],
+  ["morning", "Training-day morning", "What's on today, and your recovery if it's low. Not sent on rest days."],
+  ["evening", "Log reminder", "Only if today's session isn't marked done."]];
+async function pushSub() {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) return null;
+  const reg = await navigator.serviceWorker.getRegistration("/"); return reg ? reg.pushManager.getSubscription() : null;
+}
+async function notifCard() {
+  const b = $("#nt-body"), pill = $("#nt-pill"); let d;
+  try { d = await call("/api/notify"); } catch (e) { b.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  const ios = /iPhone|iPad/.test(navigator.userAgent), standalone = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+  const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  let sub = null; try { sub = await pushSub(); } catch {}
+  const here = !!sub && Notification.permission === "granted";
+  // Keep this device's subscription current on the server (idempotent).
+  if (here) call("/api/notify/subscriptions", { method: "POST", body: sub.toJSON() }).catch(() => {});
+  pill.innerHTML = d.devices.length ? `<span class="pill good"><span class="dot"></span>On · ${d.devices.length} device${d.devices.length > 1 ? "s" : ""}</span>` : `<span class="pill">Off</span>`;
+  let device;
+  if (d.error) device = `<p class="err">${esc(d.error)}</p>`;
+  else if (!supported && ios && !standalone) device = `<p class="small" style="margin-top:0;max-width:62ch">On iPhone, notifications only work from the Home Screen app. In Safari, tap <b>Share → Add to Home Screen</b>, open HYBRID from your Home Screen, and come back here.</p>`;
+  else if (!supported) device = `<p class="small muted" style="margin-top:0">This browser can't receive notifications.</p>`;
+  else if (Notification.permission === "denied") device = `<p class="small" style="margin-top:0">Notifications are blocked for HYBRID on this device. Turn them on in ${ios ? "iPhone Settings → Notifications → HYBRID" : "your browser's site settings"}, then reload.</p>`;
+  else device = `<div class="row">${here ? `<span class="small"><b>On for this device.</b></span><button class="btn sm" id="nt-test">Send a test</button><button class="btn sm ghost danger" id="nt-off">Turn off here</button>`
+    : `<button class="btn primary" id="nt-on">Turn on notifications on this device</button>`}</div>`;
+  b.innerHTML = `${device}
+    <div style="margin-top:14px">${NOTIF.map(([k, l, help]) => { const p = d.prefs.find(x => x.kind === k) || { enabled: false, hour: 9 };
+      return `<div class="item" style="grid-template-columns:minmax(0,1fr) auto;align-items:center"><div><label class="switch"><input type="checkbox" data-np="${k}" ${p.enabled ? "checked" : ""}><b>${l}</b></label>
+        <div class="small muted" style="margin-top:3px">${esc(help)}</div></div>
+        <select class="inp" style="width:auto" data-nh="${k}" aria-label="${l} time">${Array.from({ length: 18 }, (_, i) => i + 5).map(h => `<option value="${h}" ${h === p.hour ? "selected" : ""}>${k === "checkin" ? "Sun " : ""}${hourLabel(h)}</option>`).join("")}</select></div>`; }).join("")}</div>
+    ${d.devices.length ? `<div class="small muted" style="margin-top:12px">Devices</div>${d.devices.map(x => `<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${esc(x.label || "Device")}</b><div class="small muted">added ${esc(fmtShort(x.created_at.slice(0, 10)))}${x.last_sent_at ? ` · last notified ${esc(fmtShort(x.last_sent_at.slice(0, 10)))}` : ""}${x.last_error ? ` · last error ${esc(x.last_error)}` : ""}</div></div>
+      <button class="btn sm ghost danger" data-ndel="${esc(x.id)}">Remove</button></div>`).join("")}` : ""}
+    <p class="small muted">Times are ${esc(d.tz.replace("_", " "))}. Reminders are end-to-end encrypted to your device; Apple's push service only relays them.</p>`;
+  const save = async k => { try { await call("/api/notify/prefs", { method: "PUT", body: { kind: k, enabled: b.querySelector(`[data-np="${k}"]`).checked, hour: +b.querySelector(`[data-nh="${k}"]`).value } }); toast("Saved"); } catch (e) { toast(e.message); } };
+  b.querySelectorAll("[data-np],[data-nh]").forEach(el => el.addEventListener("change", () => save(el.dataset.np || el.dataset.nh)));
+  b.querySelectorAll("[data-ndel]").forEach(el => el.addEventListener("click", async () => { try { await call(`/api/notify/subscriptions/${encodeURIComponent(el.dataset.ndel)}`, { method: "DELETE" }); notifCard(); } catch (e) { toast(e.message); } }));
+  $("#nt-on")?.addEventListener("click", async e => {
+    const btn = e.currentTarget; btn.disabled = true;
+    try {
+      if (await Notification.requestPermission() !== "granted") { toast("Notifications weren't allowed."); return notifCard(); }
+      await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      const reg = await navigator.serviceWorker.ready;
+      const s = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromB64u(d.vapid_public_key) });
+      const label = /iPhone/.test(navigator.userAgent) ? "iPhone" : /iPad/.test(navigator.userAgent) ? "iPad" : /Mac/.test(navigator.userAgent) ? "Mac" : "This device";
+      await call("/api/notify/subscriptions", { method: "POST", body: { ...s.toJSON(), label } });
+      toast("Notifications are on."); notifCard();
+    } catch (er) { toast(er.message || "Couldn't turn on notifications."); btn.disabled = false; }
+  });
+  $("#nt-test")?.addEventListener("click", async () => { try { const r = await call("/api/notify/test", { method: "POST" }); toast(r.sent ? "Sent. It should arrive in a few seconds." : "Couldn't deliver it. Try turning notifications off and on."); notifCard(); } catch (e) { toast(e.message); } });
+  $("#nt-off")?.addEventListener("click", async () => {
+    try { const s = await pushSub(); if (s) { await call("/api/notify/unsubscribe", { method: "POST", body: { endpoint: s.endpoint } }); await s.unsubscribe(); } toast("Notifications are off on this device."); notifCard(); }
+    catch (e) { toast(e.message); } });
 }
 
 // ---------------- Coach (proposals, action items, journal) ----------------

@@ -193,6 +193,9 @@ CREATE TABLE training_exercise_change (id, block_id, slot, scope /* session|bloc
 - Moves and status changes of a session are logged in `correction` (actor = owner). Days inside a block are rest days unless a session is scheduled there; a manual `day_override` still wins.
 - Holidays, trips and busy stretches are `context_item` rows (kind holiday|travel|busy, source owner).
 
+## Notifications (migration 0009, D-041)
+- `push_subscription` (one row per device; endpoint unique, never exported; `revoked_at` when turned off or the push service answers 404/410), `push_key` (VAPID key pair, private key encrypted), `notification_pref` (checkin / morning / evening: enabled + local hour), `notification_log` (one row per reminder per local day, claimed before sending).
+
 ## Key rules
 - **Idempotency:** `raw_record` has a unique key on source + type + external id + payload hash. Re-imports are no-ops. A changed payload for the same external id creates a new raw row, supersedes the old one, and logs a `correction` (actor = source).
 - **Conflict policy:** canonical values come from the highest-priority *available* source per field (nutrition: Cronometer CSV > Apple Health > workbook; weight: manual > scale > workbook; recovery: WHOOP only). If two sources disagree by more than a tolerance (kcal > 50, weight > 0.3 kg), the conflict becomes an `import_issue` and the existing value stays.

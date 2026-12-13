@@ -8,9 +8,10 @@ import { mcp } from "./mcp";
 import { connectorApi, oauth } from "./oauth";
 import { coachApi, proposalsApi } from "./proposals";
 import { training } from "./training";
+import { notifyApi, runReminders, type NotifyEnv } from "./notify";
 import { sync as whoopSync, whoopApi, whoopCallback, type WhoopEnv } from "./whoop";
 
-export type Env = ApiEnv & AuthEnv & WhoopEnv;
+export type Env = ApiEnv & AuthEnv & WhoopEnv & NotifyEnv;
 
 const SECURITY_HEADERS: Record<string, string> = {
   "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -65,6 +66,7 @@ app.route("/api/proposals", proposalsApi);
 app.route("/api/coach", coachApi);
 app.route("/api/connector", connectorApi);
 app.route("/api/training", training);
+app.route("/api/notify", notifyApi);
 app.route("/api", api);
 
 // Everything else: the dashboard's static files (they contain no personal data; all data comes from /api after login).
@@ -72,10 +74,12 @@ app.get("*", async c => (await import("./static")).serveStatic(new URL(c.req.url
 
 app.onError((err, c) => { console.error("unhandled", err.name, err.message.slice(0, 120)); return c.json({ error: "Internal error" }, 500); });
 
+const HOURLY = "0 * * * *";
 export default {
   fetch: app.fetch,
-  // Nightly (04:00 UTC ≈ 23:00 ET) and morning (11:30 UTC ≈ 07:00 ET) runs: recent WHOOP data, then continue any backfill.
-  async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
+  // Hourly: phone reminders (each decides by local time). Nightly (04:00 UTC ≈ 23:00 ET) and morning (11:30 UTC ≈ 06:30 ET): WHOOP sync.
+  async scheduled(e: ScheduledController, env: Env, ctx: ExecutionContext) {
+    if (e.cron === HOURLY) { ctx.waitUntil(runReminders(env).then(r => { if (r.length) console.log("reminders", JSON.stringify(r)); })); return; }
     ctx.waitUntil((async () => {
       const r = await whoopSync(env, "recent", 8);
       if (!r.error) await whoopSync(env, "backfill", 8);

@@ -293,7 +293,7 @@ api.post("/issues/:id", async c => {
 // ---------------- export ----------------
 const EXPORT_TABLES = ["user_profile", "preference", "goal", "nutrition_phase", "target_version", "target_daytype", "training_plan", "data_source", "import_job",
   "import_issue", "weight_measurement", "nutrition_day", "daily_metric", "day_override", "correction", "coaching_note", "context_item", "sync_run", "raw_record",
-  "training_block", "training_week", "training_session", "training_set", "training_exercise_change"];
+  "training_block", "training_week", "training_session", "training_set", "training_exercise_change", "notification_pref", "notification_log"];
 api.get("/export", async c => {
   const out: Record<string, unknown[]> = {};
   for (const t of EXPORT_TABLES) out[t] = (await c.env.DB.prepare(`SELECT * FROM ${t}`).all()).results;

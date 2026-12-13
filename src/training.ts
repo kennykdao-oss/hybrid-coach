@@ -103,7 +103,7 @@ async function whoopFor(db: D1Database, ss: { id: string; scheduled_date: string
   }
   return out;
 }
-async function recoveryOn(db: D1Database, date: string) {
+export async function recoveryOn(db: D1Database, date: string) {
   const r = await db.prepare("SELECT r.recovery_score s FROM whoop_recovery r JOIN whoop_cycle c ON c.id = r.cycle_id WHERE c.local_date = ? AND r.recovery_score IS NOT NULL").bind(date).first<any>();
   return r ? Math.round(r.s) : null;
 }
@@ -472,3 +472,20 @@ training.get("/checkin", async c => {
     events: eventsOut,
     how_to_change: "Owner moves sessions by dragging them in HYBRID → Train, toggles F45 per week there, and adds holidays/trips under Train → Block → Plan around. The coach suggests; it cannot move sessions." });
 });
+
+/** Sessions scheduled on `date` (visible only), for phone reminders. */
+export async function sessionsOn(db: D1Database, date: string) {
+  const rows = (await db.prepare(`SELECT s.*, COALESCE(w.conditioning, 'own') cond FROM training_session s JOIN training_block b ON b.id = s.block_id
+      LEFT JOIN training_week w ON w.block_id = s.block_id AND w.week = s.week WHERE b.status != 'cancelled' AND s.scheduled_date = ? ORDER BY s.slot`).bind(date).all<any>()).results;
+  const blocks = new Map<string, Block | null>(), out = [];
+  for (const s of rows) {
+    if (s.f45_only && s.cond !== "f45") continue;
+    if (!blocks.has(s.block_id)) blocks.set(s.block_id, await getBlock(db, s.block_id));
+    const b = blocks.get(s.block_id); if (!b) continue;
+    const sl = slotOf(b, s.slot), dl = isDeload(b, s.week), m = sl.main ? b.program.main[sl.main] : null;
+    out.push({ id: s.id as string, title: sl.title, kind: sl.kind, optional: !!sl.optional, status: s.status as string, deload: dl,
+      main: m ? { name: m.name, reps: dl ? m.dl[1] : m.top[s.week - 1]!, rpe: dl ? b.program.deload.rpe : b.program.weeks[s.week - 1]!.rpe } : null,
+      prim: sl.prim?.name ?? null, miles: sl.miles?.[s.week - 1] ?? null });
+  }
+  return out;
+}

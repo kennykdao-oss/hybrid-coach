@@ -16,6 +16,7 @@
 | Logs leak data | Structured logs hold IDs and counts only. Error messages are redacted. No request bodies logged |
 | Data loss | Nightly R2 backup (30 daily + 12 monthly) + weekly Mac pull. Quarterly restore test |
 | Account takeover (Cloudflare/GitHub) | Hardware key / passkey 2FA, recovery codes offline. No API tokens with account-wide scope |
+| Push subscription abuse (server made to call arbitrary URLs) | The Worker only sends to the browsers' push services (`*.push.apple.com`, `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.notify.windows.com`, https only); any other endpoint is refused at subscribe time and again at send time. Subscribing is owner-only (`/api/notify`). Endpoints are never exported or returned by the API. The VAPID private key is encrypted with the Worker key; payloads are end-to-end encrypted to the device (RFC 8291). The service worker only opens HYBRID or claude.ai links |
 | XSS / CSRF in dashboard | Strict CSP (`default-src 'self'`). No third-party scripts. SameSite=Strict cookies. CSRF token on mutations |
 
 ## Data processing disclosure
@@ -26,6 +27,7 @@
 | WHOOP | Nothing sent. Data only read | Source |
 | Anthropic (Claude) | Only what tools return during *your* conversations and scheduled tasks | Coaching |
 | Email (Cloudflare Email Routing → your inbox) | Short notifications, **no health values in the subject**; body has minimal numbers + a link | Alerts |
+| Apple / Google push service | Encrypted reminder text it cannot read (e.g. "Today: Lower A · Squat", sessions done this week, recovery % if low), plus the device address | Phone notifications (D-041) |
 | Third-party analytics | **None** | — |
 
 ## Deletion & export
