@@ -57,6 +57,15 @@ header.top h1 small{display:block;font-size:13px;font-weight:500;color:var(--mut
 .switch input:checked{background:var(--accent)}.switch input:checked::after{transform:translateX(16px)}
 .note{border-left:3px solid var(--warn);background:var(--warn-soft);padding:10px 12px;border-radius:0 8px 8px 0;font-size:14px;margin:4px 0 12px}
 .note.info{border-color:var(--accent);background:var(--accent-soft)}
+.evt{display:block;font-size:11px;font-weight:600;margin-top:5px;padding:1px 5px;border-radius:5px;background:var(--warn-soft);color:var(--warn);width:max-content;max-width:100%}
+.evt.k-travel{background:var(--run-soft);color:var(--run)}.evt.k-busy{background:var(--cond-soft);color:var(--cond)}
+.evlist{display:grid;gap:0}.evrow{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.evrow div{flex:1}.evrow small{display:block;color:var(--muted);font-size:13px}
+.evform{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) minmax(0,.9fr) auto;gap:8px;align-items:end;margin-top:10px}
+.evform label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.evform input,.evform select{height:44px;border:1px solid var(--line-2);border-radius:8px;background:var(--surface);padding:0 8px;font-size:16px;color:var(--fg);width:100%}
+@media (max-width:600px){.evform{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.evform label:first-child{grid-column:1/-1}}
+.banner{display:flex;gap:10px;align-items:center;padding:8px 12px;margin-top:10px;border-radius:10px;background:var(--accent-soft);font-size:14px}.banner p{margin:0;flex:1}
 .sample{font-size:12px;color:var(--faint);margin:6px 0 0}
 
 /* week calendar */
@@ -119,6 +128,21 @@ select.btn{padding-right:8px}
 .ck{width:44px;height:44px;border-radius:8px;border:1px solid var(--line-2);background:var(--surface);position:relative}
 .ck[aria-pressed="true"]{background:var(--good);border-color:var(--good)}
 .ck[aria-pressed="true"]::after{content:"";position:absolute;left:16px;top:10px;width:9px;height:17px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg)}
+.link{border:0;background:none;color:var(--accent);font-weight:600;font-size:14px;min-height:36px;padding:0 4px}
+.ex.edit form{display:grid;gap:10px;background:var(--surface);border:1px solid var(--accent);border-radius:12px;padding:12px}
+.ex.edit label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.ex.edit input[type=text],.ex.edit input:not([type]){height:44px;border:1px solid var(--line-2);border-radius:8px;background:var(--bg);padding:0 10px;font-size:16px;color:var(--fg)}
+.ex.edit .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ex.edit fieldset{border:0;padding:0;margin:0;display:grid;gap:2px}
+.ex.edit legend{font-size:13px;color:var(--muted);margin-bottom:4px}
+.ex.edit .radio{display:flex;gap:10px;align-items:center;font-size:15px;color:var(--fg);min-height:40px}
+.ex.edit .radio input{width:20px;height:20px;accent-color:var(--accent);margin:0}
+.ex.edit .err{color:var(--bad);font-size:13px;margin:0}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn.add{width:100%;margin-top:12px;border-style:dashed;color:var(--accent);font-weight:600}
+.ex.skipped{display:flex;gap:10px;align-items:center;color:var(--muted)}
+.ex.skipped .exn{color:var(--muted);text-decoration:line-through}
+.tag{font-size:11px;font-weight:500;color:var(--accent);border:1px solid var(--accent);border-radius:6px;padding:1px 6px;margin-left:8px;vertical-align:2px}
 .warm{margin-top:10px}
 .warm summary{cursor:pointer;font-size:14px;color:var(--accent);font-weight:500;min-height:36px;display:flex;align-items:center;list-style:none}
 .warm summary::-webkit-details-marker{display:none}
@@ -181,9 +205,10 @@ nav.tabs svg{width:22px;height:22px}
   <section id="v-week">
     <div class="weeks" id="weeks" role="group" aria-label="Block week"></div>
     <div class="weekbar" id="weekbar"></div>
+    <div id="modebar"></div>
     <div id="weeknote"></div>
     <div class="days" id="days"></div>
-    <p class="sample">Sample numbers for the prototype. The prototype pretends today is Tue Dec 22. Hold a session to drag it to another day; tap to open it.</p>
+    <p class="sample">Hold a session to drag it to another day; tap to open it. Your log starts empty; preview filled-in data from the Block tab.</p>
   </section>
 
   <section id="v-block" hidden></section>
@@ -191,6 +216,7 @@ nav.tabs svg{width:22px;height:22px}
 </main>
 
 <div class="sheet" id="sheet" hidden></div>
+<datalist id="exlib"></datalist>
 <div class="toast" id="toast" hidden><p id="toastmsg"></p><button id="undo" type="button">Undo</button></div>
 
 <nav class="tabs" aria-label="Views">
@@ -203,7 +229,10 @@ nav.tabs svg{width:22px;height:22px}
 {
 /* ---------------- program definition (Block 1) ---------------- */
 const START = new Date(2026, 11, 14);           // Mon Dec 14 2026
-const TODAY = {w: 2, d: 1};                     // prototype "today": Tue Dec 22
+// "today": the real date in your log; sample mode pretends it is Tue Dec 22 so the charts have data.
+function today(){ if(S && S.sample) return {w:2, d:1};
+  const n = new Date(), t = new Date(n.getFullYear(), n.getMonth(), n.getDate()), diff = Math.round((t - START) / 864e5);
+  return diff < 0 || diff >= 35 ? null : {w: Math.floor(diff / 7) + 1, d: diff % 7}; }
 const DOW = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const WEEKS = [
   {n:1, name:'Wk 1', rpe:7,   tag:'Find weights'},
@@ -231,7 +260,7 @@ const SESSIONS = {
         A('clr','Cable Lateral Raise',[3,3,3,3],'12–15','8–9',1),
         A('arms','EZ Curl + Rope Pushdown (superset)',[3,3,3,3],'12','8–9',1)],
        fin:{name:'Row erg 250 m hard, 1 min rest', unit:'rounds', by:[4,5,5,6]}},
-  EZ: {kind:'run', title:'Easy Run', day:2, mi:[2.5,3,3.5,3.5,2], cue:'Zone 2 · conversational (~11:00–11:30/mi)'},
+  EZ: {kind:'run', title:'Easy Run', day:2, mi:[2.5,3,3.5,3.5,2], cue:'Heart rate capped at the top of WHOOP zone 2 · walk hills if you drift over'},
   LB: {kind:'lift', title:'Lower B · Deadlift', day:3, main:'dead', acc:[
         A('bss','Bulgarian Split Squat',[3,3,3,3],'8/leg','8'),
         A('ht','Barbell Hip Thrust',[3,3,3,3],'10','8'),
@@ -244,7 +273,7 @@ const SESSIONS = {
         A('fp','Cable Face Pull',[3,3,3,3],'15','8',1)],
        fin:{name:'Arm pump: cable curl + pushdown', unit:'rounds', by:[3,3,4,4]}},
   F45: {kind:'cond', title:'F45 class', day:5, optional:true},
-  LR: {kind:'run', title:'Long Easy Run', day:6, mi:[3.5,4,4.5,5,3], cue:'Zone 2 · conversational, finish feeling you could do 1 more mile'}
+  LR: {kind:'run', title:'Long Easy Run', day:6, mi:[3.5,4,4.5,5,3], cue:'Heart rate capped at the top of WHOOP zone 2 · finish feeling you could do 1 more mile'}
 };
 const ORDER = ['LA','UA','EZ','LB','UB','F45','LR'];
 
@@ -275,12 +304,20 @@ const WHOOP = { // synthetic WHOOP activities matched by date + sport
 };
 const RECOVERY = {'2-1': 38}; // today's WHOOP recovery (sample)
 
+const DEFAULT_EVENTS = [
+  {id:'e1', name:'Christmas', start:'2026-12-25', end:'2026-12-25', kind:'holiday'},
+  {id:'e2', name:'New Year’s Day', start:'2027-01-01', end:'2027-01-01', kind:'holiday'},
+  {id:'e3', name:'Korea trip', start:'2027-02-08', end:'2027-02-17', kind:'travel'}];
+const EVK = {holiday:'Holiday', travel:'Travel', busy:'Busy'};
 /* ---------------- state ---------------- */
-const KEY = 'hybrid-training-proto-v1';
-let S = load();
-function fresh(){return {unit:'lb', week:TODAY.w, tab:'week', f45:{1:true,2:true,3:true,4:false,5:false}, moves:{}, logs:JSON.parse(JSON.stringify(SEED_LOGS)), short:{}, lowrec:{}, open:null}}
-function load(){try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&v.logs)return Object.assign(fresh(),v)}catch(e){}return fresh()}
-function save(){try{localStorage.setItem(KEY, JSON.stringify(S))}catch(e){}}
+const KEY = 'hybrid-training-proto-v2';
+let S = null; S = load(false);
+const WH = id => S.sample ? WHOOP[id] : undefined;
+function fresh(sample){return {sample:!!sample, unit:'lb', week:1, tab:'week', f45:{1:true,2:true,3:true,4:false,5:false}, moves:{}, logs:sample ? JSON.parse(JSON.stringify(SEED_LOGS)) : {}, events:JSON.parse(JSON.stringify(DEFAULT_EVENTS)), short:{}, lowrec:{}, open:null, tops:{}, sops:{}, skip:{}, editing:null}}
+function load(sample){ const k = KEY + (sample ? '-sample' : ''); let st = null;
+  try{ const v = JSON.parse(localStorage.getItem(k)); if(v && v.logs) st = Object.assign(fresh(sample), v, {editing:null, sample:!!sample}); }catch(e){}
+  st = st || fresh(sample); S = st; const t = today(); if(!st._seen){ st.week = t ? t.w : 1; st._seen = true; } return st; }
+function save(){try{localStorage.setItem(KEY + (S.sample ? '-sample' : ''), JSON.stringify(S))}catch(e){}}
 
 /* ---------------- helpers ---------------- */
 const $ = s => document.querySelector(s);
@@ -312,6 +349,55 @@ function bestTop(lift){ let best = null; const k = LK[lift];
   return best; }
 function deloadLb(lift){ const b = bestTop(lift); return b ? b.w * 0.6 : null; }
 
+/* exercise edits: an ordered list of operations. Template ops ("this and later weeks") apply from their week on,
+   including the deload; session ops apply to one scheduled session. The real app stores these as versioned,
+   audited rows, so the block review can see what you changed and when. */
+const LIB = ['Back Squat','Front Squat','Hack Squat','Leg Press','Bulgarian Split Squat','Walking Lunge','Leg Extension','Lying Leg Curl','Seated Leg Curl',
+  'Romanian Deadlift','Barbell Hip Thrust','Back Extension','Standing Calf Raise','Barbell Bench','Incline DB Press','DB Bench Press','Close-Grip Bench','Dips',
+  'Overhead Press','Seated DB Shoulder Press','Machine Chest Fly','Barbell Row','Chest-Supported Row','Seated Cable Row','Single-Arm DB Row','Lat Pulldown',
+  'Pull-Ups (+ load)','Cable Face Pull','Cable Lateral Raise','Rear Delt Fly','EZ Curl','Hammer Curl','Bayesian Curl','Rope Pushdown','Overhead Cable Tricep Extension',
+  'Skull Crusher','Hanging Leg Raise','Ab Wheel','Pallof Press','Farmer Carry','Sled Push','Wall Balls','Ski Erg','Row Erg'];
+function exList(w, k, withSession = true){
+  let list = SESSIONS[k].acc.map(a => ({...a, sets:a.sets.slice()}));
+  const ops = (S.tops[k] || []).filter(o => o.from <= w).concat(withSession ? (S.sops[sid(w,k)] || []) : []);
+  for(const o of ops){
+    if(o.type === 'add') list.push({...o.data, sets:o.data.sets.slice()});
+    else if(o.type === 'remove') list = list.filter(a => a.id !== o.aid);
+    else if(o.type === 'edit') list = list.map(a => a.id === o.aid ? {...a, ...o.data, sets:(o.data.sets || a.sets).slice()} : a);
+  }
+  return list;
+}
+function addOp(id, scope, op){
+  const w = +id.slice(1, id.indexOf('-')), k = id.split('-')[1];
+  const arr = scope === 'block' ? (S.tops[k] || (S.tops[k] = [])) : (S.sops[id] || (S.sops[id] = []));
+  if(scope === 'block') op.from = w;
+  arr.push(op); save();
+  return () => { const i = arr.indexOf(op); if(i >= 0) arr.splice(i, 1); save(); render(); };
+}
+function editForm(id, w, a){
+  const isNew = !a, last = w >= 4 ? 'the deload' : 'Wk ' + (w + 1) + '–Deload';
+  return `<div class="ex edit"><form data-exform="${id}" data-aid="${a ? a.id : ''}" novalidate>
+    <label>Exercise<input name="name" list="exlib" value="${a ? esc(a.name) : ''}" autocomplete="off" placeholder="Pick or type a name"></label>
+    <div class="g3"><label>Sets<input name="sets" inputmode="numeric" value="${a ? a.sets[Math.min(w,4)-1] : 3}"></label>
+      <label>Reps<input name="reps" value="${a ? esc(a.reps) : '10–12'}"></label>
+      <label>RPE<input name="rpe" value="${a ? esc(a.rpe) : '8'}"></label></div>
+    <label class="radio"><input type="checkbox" name="opt" ${a?.opt ? 'checked' : ''}>“If time”: hidden when short on time</label>
+    <fieldset><legend>Apply to</legend>
+      <label class="radio"><input type="radio" name="scope" value="session" checked>This session only</label>
+      <label class="radio"><input type="radio" name="scope" value="block">This session and ${w >= 5 ? 'nothing later (last week)' : 'every later week (' + last + ')'}</label></fieldset>
+    <p class="err" hidden></p>
+    <div class="minirow"><button class="btn pri" type="submit">${isNew ? 'Add exercise' : 'Save'}</button><button class="btn" type="button" data-cancel-edit>Cancel</button>
+      ${isNew ? '' : `<button class="btn danger" type="button" data-remove="${id}:${a.id}">Remove</button>`}</div>
+  </form></div>`;
+}
+
+const iso = x => x.getFullYear() + '-' + String(x.getMonth()+1).padStart(2,'0') + '-' + String(x.getDate()).padStart(2,'0');
+const parseIso = t => { const [y,m,d] = t.split('-').map(Number); return new Date(y, m-1, d); };
+const dayEvents = dt => (S.events || []).filter(e => e.start <= iso(dt) && iso(dt) <= e.end);
+const fmt = t => { const x = parseIso(t); return DOW[(x.getDay() + 6) % 7] + ' ' + md(x); };
+// block week (1–5, block n) for a date; blocks are 5 weeks back to back from START
+function blockPos(t){ const diff = Math.round((parseIso(t) - START) / 864e5); if(diff < 0) return null; return {block: Math.floor(diff / 35) + 1, week: Math.floor((diff % 35) / 7) + 1}; }
+
 /* ---------------- views ---------------- */
 function render(){
   document.querySelectorAll('[data-unit]').forEach(b => b.setAttribute('aria-pressed', b.dataset.unit === S.unit));
@@ -325,28 +411,31 @@ function renderWeek(){
   const w = S.week, W = WEEKS[w-1];
   $('#weeks').innerHTML = WEEKS.map(x => `<button type="button" data-week="${x.n}" aria-pressed="${x.n===w}">${x.name}<span class="mono">${md(dateOf(x.n,0))}</span></button>`).join('');
   const keys = keysFor(w), done = keys.filter(k => S.logs[sid(w,k)]?.done).length;
-  const miles = ['EZ','LR'].reduce((a,k) => a + (WHOOP[sid(w,k)]?.mi || 0), 0);
+  const miles = ['EZ','LR'].reduce((a,k) => a + (WH(sid(w,k))?.mi || 0), 0);
   $('#weekbar').innerHTML = `<span>Top sets <b class="mono">RPE ${isDeload(w) ? '≤ 6' : W.rpe}</b></span><span><b>${W.tag}</b></span>
     <span><b class="mono">${done}/${keys.length}</b> done</span><span><b class="mono">${miles ? miles.toFixed(1) : '–'}</b> mi run</span>
     <label class="switch"><input type="checkbox" id="f45" ${S.f45[w] ? 'checked' : ''}>F45 this week</label>`;
   let note = '';
-  if(w === 2) note = `<div class="note">Fri Dec 25 is Christmas. Hold <b>Upper B</b> and drag it to another day, or leave it and it rolls into the “missed” count.</div>`;
+  for(let d = 0; d < 7; d++){ const evs = dayEvents(dateOf(w,d)); if(!evs.length) continue;
+    const on = keys.filter(k => dayOf(w,k) === d && !SESSIONS[k].optional && !S.logs[sid(w,k)]?.done);
+    if(on.length) note += `<div class="note">${fmt(iso(dateOf(w,d)))} · ${esc(evs.map(e => e.name).join(', '))}: ${on.map(k => `<b>${esc(SESSIONS[k].title)}</b>`).join(', ')} is planned that day. Hold it and drag it to another day.</div>`; }
   if(S.f45[w] && !isDeload(w)) note += `<div class="note info">F45 week: the class is your conditioning, so lift-day finishers are switched off and the long run moves to Sunday.</div>`;
   if(isDeload(w)) note += `<div class="note info">Deload: main lifts are locked at 60% of your best top set from weeks 1–4, fewer sets, RPE ≤ 6.</div>`;
   $('#weeknote').innerHTML = note;
+  $('#modebar').innerHTML = S.sample ? '<div class="banner"><p>Sample data. Pretends today is Tue Dec 22.</p><button class="link" data-mode="real">Back to my log</button></div>' : '';
   const byDay = Array.from({length:7}, () => []);
   keys.forEach(k => byDay[dayOf(w,k)].push(k));
   $('#days').innerHTML = byDay.map((ks, d) => {
-    const dt = dateOf(w, d), today = w === TODAY.w && d === TODAY.d;
+    const T = today(), dt = dateOf(w, d), isToday = !!T && w === T.w && d === T.d;
     const type = ks.length ? 'training macros' : 'rest macros';
-    return `<div class="day${today ? ' today' : ''}" data-day="${d}">
-      <div class="dname">${DOW[d]}<span class="mono">${md(dt)}</span>${today ? '<span class="dtype" style="color:var(--accent);font-weight:600">today</span>' : ''}<span class="dtype">${type}</span></div>
+    return `<div class="day${isToday ? ' today' : ''}" data-day="${d}">
+      <div class="dname">${DOW[d]}<span class="mono">${md(dt)}</span>${isToday ? '<span class="dtype" style="color:var(--accent);font-weight:600">today</span>' : ''}${dayEvents(dt).map(e => `<span class="evt k-${e.kind}">${esc(e.name)}</span>`).join('')}<span class="dtype">${type}</span></div>
       <div class="stack">${ks.length ? ks.map(k => card(w,k)).join('') : '<div class="empty">Rest</div>'}</div></div>`;
   }).join('');
 }
 
 function card(w, k){
-  const s = SESSIONS[k], id = sid(w,k), L = S.logs[id], done = !!L?.done, wh = WHOOP[id];
+  const s = SESSIONS[k], id = sid(w,k), L = S.logs[id], done = !!L?.done, wh = WH(id);
   let sub = '';
   if(s.kind === 'lift'){
     if(s.main){ const m = MAIN[s.main];
@@ -361,7 +450,7 @@ function card(w, k){
 }
 
 function runBody(w, k){
-  const s = SESSIONS[k], id = sid(w,k), wh = WHOOP[id];
+  const s = SESSIONS[k], id = sid(w,k), wh = WH(id);
   const mv = `<div class="minirow"><select class="btn sm" data-move="${id}" aria-label="Move to day">${DOW.map((d,i) => `<option value="${i}" ${i === dayOf(w,k) ? 'selected' : ''}>Move to ${d}</option>`).join('')}</select></div>`;
   if(!wh){
     return `<div class="runbody">${s.kind === 'run' ? `<p class="presc" style="margin:0">Planned: <b>${s.mi[w-1]} mi</b> · ${esc(s.cue)}</p>` : '<p class="presc" style="margin:0">Optional class. Counts as conditioning this week.</p>'}
@@ -369,7 +458,8 @@ function runBody(w, k){
   }
   const pace = wh.mi ? (() => { const [m, sec] = wh.dur.split(':').map(Number); const p = (m*60 + sec) / wh.mi; return Math.floor(p/60) + ':' + String(Math.round(p%60)).padStart(2,'0'); })() : null;
   const zc = ['#9AA59E','#5DB8E0','#4CC27E','#E0B04A','#F29B78','#F07167'];
-  const easyFlag = s.kind === 'run' && wh.avg > 150 ? '<p class="note">Average HR was above easy range. Slow down next time.</p>' : '';
+  const over = wh.z[3] + wh.z[4] + wh.z[5];
+  const easyFlag = s.kind !== 'run' ? '' : over > 15 ? `<p class="note">${over}% of this run was above your zone 2 cap. Slow down or walk the hills next time.</p>` : `<p class="note info">${100 - over}% at or under the zone 2 cap. Easy run done right.</p>`;
   return `<div class="runbody">
     <div class="metrics">
       ${wh.mi != null ? `<div><b>${wh.mi}</b>miles${s.mi ? ' / ' + s.mi[w-1] + ' planned' : ''}</div>` : ''}
@@ -388,7 +478,7 @@ function renderSheet(){
   const id = S.open && SESSIONS[S.open.split('-')[1]]?.kind === 'lift' ? S.open : null;
   if(!id){ el.hidden = true; el.innerHTML = ''; document.body.style.overflow = ''; return; }
   const w = +id.slice(1, id.indexOf('-')), k = id.split('-')[1], s = SESSIONS[k], L = log(id), dl = isDeload(w);
-  const d = dayOf(w,k), rec = RECOVERY[w + '-' + d], low = !!S.lowrec[id], short = !!S.short[id];
+  const d = dayOf(w,k), rec = (S.sample ? RECOVERY[w + '-' + d] : null), low = !!S.lowrec[id], short = !!S.short[id];
   const fin = s.fin && !S.f45[w] && !dl && !low;
   let h = `<div class="in"><div class="sh"><button class="back" data-close aria-label="Back to week">‹</button>
     <h2>${esc(s.title)}<small>${DOW[d]} ${md(dateOf(w,d))} · ${WEEKS[w-1].name} · ${dl ? 'RPE ≤ 6' : 'top set RPE ' + WEEKS[w-1].rpe}</small></h2>
@@ -397,14 +487,19 @@ function renderSheet(){
     <button class="btn sm ${low ? 'pri' : ''}" data-lowrec="${id}" aria-pressed="${low}">${low ? 'Using it' : 'Use it'}</button></div>`;
   h += `<div class="opts"><label class="switch"><input type="checkbox" data-short="${id}" ${short ? 'checked' : ''}>Short on time: main lift + 2 accessories</label></div>`;
 
-  if(s.main) h += mainBlock(id, w, s.main, L, low);
-  if(s.prim) h += accBlock(id, w, s.prim, L, true, s.primReps[w-1]);
-  s.acc.filter(a => !(short && a.opt)).forEach(a => { h += accBlock(id, w, a, L, false); });
+  const mainName = s.main ? MAIN[s.main].name : s.prim.name;
+  if(S.skip[id]) h += `<div class="ex skipped"><span class="exn">${esc(mainName)}</span><span>skipped this session</span><button class="link" data-unskip="${id}">Restore</button></div>`;
+  else if(s.main) h += mainBlock(id, w, s.main, L, low);
+  else h += accBlock(id, w, s.prim, L, true, s.primReps[w-1]);
+  exList(w,k).filter(a => !(short && a.opt)).forEach(a => { h += S.editing === id + ':' + a.id ? editForm(id, w, a) : accBlock(id, w, a, L, false); });
+  const hidden = short ? exList(w,k).filter(a => a.opt).length : 0;
+  if(hidden) h += `<p class="sug">${hidden} “if time” exercise${hidden > 1 ? 's' : ''} hidden. Turn off “Short on time” to see them.</p>`;
+  h += S.editing === id + ':new' ? editForm(id, w, null) : `<button class="btn add" data-edit="${id}:new">+ Add exercise</button>`;
   if(fin) h += `<div class="ex fin optional"><div class="exh"><span class="exn">Finisher</span></div>
      <div class="presc">${esc(s.fin.name)} × ${s.fin.by[w-1]} ${s.fin.unit}</div>
      <div class="sets norpe"><span class="lab">Done</span><input inputmode="numeric" data-fin="${id}" value="${esc(L.fin ?? '')}" placeholder="${s.fin.by[w-1]}" aria-label="Finisher ${s.fin.unit} completed"><span class="lab">${s.fin.unit}</span><span></span></div></div>`;
   else if(s.fin && S.f45[w] && !dl) h += `<p class="sug">Finisher off this week: F45 is your conditioning.</p>`;
-  const wh = WHOOP[id];
+  const wh = WH(id);
   h += `<div class="ex"><div class="exh"><span class="exn">From WHOOP</span></div><p class="presc">${wh ? `Weightlifting · ${wh.dur} · avg HR ${wh.avg} · strain <b class="mono">${wh.strain}</b>` : 'Strain and heart rate attach here once the WHOOP activity syncs.'}</p></div>
     <div class="minirow"><button class="btn pri" data-finish="${id}">${L.done ? 'Session saved ✓' : 'Finish session'}</button><button class="btn" data-close>Back to week</button></div></div>`;
   el.innerHTML = h; el.hidden = false; document.body.style.overflow = 'hidden';
@@ -430,9 +525,9 @@ function mainBlock(id, w, lift, L, low){
   const [boSets0, boR] = dl ? [m.dl[0] - 1, m.dl[1]] : m.bo[w-1];
   const boSets = low ? Math.min(2, boSets0) : boSets0;
   const v = (o,f) => o && o[f] != null ? (f === 'w' ? show(o[f]) : o[f]) : '';
-  let h = `<div class="ex"><div class="exh"><span class="exn">${m.name}</span><span class="rpe">RPE ${dl ? '≤ 6' : rpe}</span></div>
+  let h = `<div class="ex"><div class="exh"><span class="exn">${m.name}</span><span class="rpe">RPE ${dl ? '≤ 6' : rpe}</span><button class="link" data-skip="${id}">Skip today</button></div>
     <div class="presc">${dl ? `${m.dl[0]}×${m.dl[1]} at a fixed weight` : `Top set 1×${topReps}, then ${boSets}×${boR} back-offs at 90% of today’s top set`}</div>
-    <div class="sug">${dl ? '<span class="locked">Locked</span> ' : 'Suggested '}<b>${topLb != null ? show(topLb, true) + ' ' + U() : '–'}</b> · ${esc(why)}</div>`;
+    <div class="sug">${dl ? '<span class="locked">Locked</span> ' : 'Suggested '}<b>${topLb != null ? show(topLb, true) + ' ' + U() : 'find it'}</b> · ${esc(why)}</div>`;
   // warm-ups: optional, not counted in volume
   const W = M.warm || [];
   const wPh = [null, topLb ? topLb * .6 : null, topLb ? topLb * .8 : null];
@@ -457,7 +552,7 @@ function mainBlock(id, w, lift, L, low){
 
 function suggest(lift, w){
   const m = MAIN[lift], last = lastTop(lift, w);
-  if(!last) return {lb: SAMPLE_START[lift], why: 'starting point (sample); week 1 is for finding a true RPE 7'};
+  if(!last) return {lb: S.sample ? SAMPLE_START[lift] : null, why: w === 1 ? `week 1: work up to a set of ${m.top[0]} that feels like RPE 7 (3 left), then log it` : 'no top set logged yet'};
   const tgt = WEEKS[last.wk - 1].rpe, t = last.t; let inc = 0;
   if(t.rpe != null){ if(t.rpe <= tgt) inc = m.lower ? 10 : 5; else if(t.rpe <= tgt + .5) inc = 5; }
   return {lb: t.w + inc, why: `wk ${last.wk}: ${show(t.w)} ${U()} × ${t.r ?? '?'} @ RPE ${t.rpe ?? '?'} → ${inc ? '+' + show(inc) + ' ' + U() : 'hold'}`};
@@ -469,14 +564,15 @@ function lastAcc(aid, w){
 }
 function accBlock(id, w, a, L, isPrim, primReps){
   const dl = isDeload(w);
-  const sets = dl ? 2 : a.sets[w-1], reps = isPrim ? (dl ? '8' : primReps) : a.reps;
+  const sets = dl ? Math.min(2, a.sets[3] ?? 2) : a.sets[w-1], reps = isPrim ? (dl ? '8' : primReps) : a.reps;
   const rpe = dl ? '≤ 6' : (isPrim ? WEEKS[w-1].rpe : a.rpe);
   const store = isPrim ? (L.prim || (L.prim = [])) : ((L.acc || (L.acc = {}))[a.id] || (L.acc[a.id] = []));
   const last = lastAcc(a.id, w);
-  const phLb = last ? (dl ? last.w * .6 : last.w) : (isPrim ? SAMPLE_START.idb : null);
+  const phLb = last ? (dl ? last.w * .6 : last.w) : (isPrim && S.sample ? SAMPLE_START.idb : null);
   const base = isPrim ? `${id}|prim` : `${id}|acc.${a.id}`;
   const v = (o,f) => o && o[f] != null ? (f === 'w' ? show(o[f]) : o[f]) : '';
-  let h = `<div class="ex${a.opt ? ' optional' : ''}"><div class="exh"><span class="exn">${esc(a.name)}</span><span class="rpe">RPE ${rpe}</span></div>
+  const ctl = isPrim ? `<button class="link" data-skip="${id}">Skip today</button>` : `<button class="link" data-edit="${id}:${a.id}" aria-label="Edit ${esc(a.name)}">Edit</button>`;
+  let h = `<div class="ex${a.opt ? ' optional' : ''}"><div class="exh"><span class="exn">${esc(a.name)}${a.added ? '<span class="tag">added</span>' : ''}</span><span class="rpe">RPE ${rpe}</span>${ctl}</div>
     <div class="presc">${sets}×${esc(reps)}${a.id === 'pu' ? ' · weight = added load, blank = bodyweight' : ''}</div>
     ${last ? `<div class="sug">${dl ? '<span class="locked">Locked</span> ' : 'Last: '}<b>${show(dl ? phLb : last.w, dl)} ${U()}</b>${dl ? ' · 60% of wk ' + last.wk : ` × ${last.r} (wk ${last.wk})`}</div>` : ''}
     <div class="sets norpe"><span class="hd"></span><span class="hd">${U()}</span><span class="hd">reps</span><span class="hd"></span>`;
@@ -491,7 +587,7 @@ function accBlock(id, w, a, L, isPrim, primReps){
 /* ---------------- block + plan ---------------- */
 function renderBlock(){
   const lifts = ['squat','bench','dead'];
-  const maxW = Math.max(...lifts.map(l => Math.max(SAMPLE_START[l] + 40, ...[1,2,3,4].map(w => S.logs[sid(w,LK[l])]?.main?.top?.w || 0))));
+  const maxW = Math.max(...lifts.map(l => Math.max(100, ...[1,2,3,4].map(w => S.logs[sid(w,LK[l])]?.main?.top?.w || 0))));
   let h = `<h3>Block 1 so far</h3><p class="lede">Every number here is computed from your log; the coach reads it, it doesn't do the math.</p>`;
   h += lifts.map(l => {
     const k = LK[l], d = deloadLb(l);
@@ -502,23 +598,38 @@ function renderBlock(){
   }).join('');
   h += `<h3>Sessions done</h3><div class="bars">${WEEKS.map(x => { const ks = keysFor(x.n), n = ks.filter(k => S.logs[sid(x.n,k)]?.done).length;
       return `<div class="bar"><span class="mono">${x.name}</span><div class="tr"><div class="fl" style="width:${n / ks.length * 100}%"></div></div><span class="v">${n}/${ks.length}</span></div>`; }).join('')}</div>`;
-  h += `<h3>Weekly mileage</h3><div class="bars">${WEEKS.map(x => { const got = ['EZ','LR'].reduce((a,k) => a + (WHOOP[sid(x.n,k)]?.mi || 0), 0), plan = SESSIONS.EZ.mi[x.n-1] + SESSIONS.LR.mi[x.n-1];
+  h += `<h3>Weekly mileage</h3><div class="bars">${WEEKS.map(x => { const got = ['EZ','LR'].reduce((a,k) => a + (WH(sid(x.n,k))?.mi || 0), 0), plan = SESSIONS.EZ.mi[x.n-1] + SESSIONS.LR.mi[x.n-1];
       return `<div class="bar"><span class="mono">${x.name}</span><div class="tr"><div class="fl ${got ? 'run' : 'proj'}" style="width:${(got || plan) / 9 * 100}%"></div></div><span class="v">${got ? got.toFixed(1) : '–'} / ${plan} mi</span></div>`; }).join('')}</div>`;
   h += `<h3>After the deload: block review</h3><p class="lede">HYBRID builds the block summary; we go through it together in the Coach page; Claude proposes Block 2; you approve or edit it with your passkey.</p>
     <div class="steps"><div><b>1 · Summary</b>Top sets, RPE drift, stalls, sessions done, mileage, recovery</div><div><b>2 · Talk it through</b>What felt easy, hard, too long; niggles</div><div><b>3 · Approve</b>Next block saved only after your passkey</div></div>
-    <p class="sample">Sample numbers. Week 1 and Monday of week 2 are pre-filled so the charts have something to show; log more sets and these update.</p>
-    <div class="minirow"><button class="btn sm" id="reset">Reset prototype data</button></div>`;
+    <h3>Plan around</h3><p class="lede">Holidays, trips and busy weeks. The calendar flags any session that lands on one, and the weekly check-in looks two weeks ahead so we can move things before they collide.</p>
+    <div class="evlist">${(S.events || []).slice().sort((a,b) => a.start < b.start ? -1 : 1).map(e => { const bp = blockPos(e.start);
+      return `<div class="evrow"><span class="evt k-${e.kind}" style="margin:0">${EVK[e.kind]}</span><div>${esc(e.name)}<small>${fmt(e.start)}${e.end !== e.start ? ' – ' + fmt(e.end) : ''}${bp ? ` · Block ${bp.block}, ${bp.week === 5 ? 'deload week' : 'week ' + bp.week}` : ''}</small></div><button class="link" data-delev="${e.id}" aria-label="Remove ${esc(e.name)}">Remove</button></div>`; }).join('')}</div>
+    <form class="evform" id="evform" novalidate><label>What<input name="what" placeholder="e.g. Work trip"></label><label>From<input type="date" name="from"></label><label>To<input type="date" name="to"></label>
+      <label>Type<select name="kind"><option value="busy">Busy</option><option value="travel">Travel</option><option value="holiday">Holiday</option></select></label><button class="btn pri" type="submit">Add</button></form>
+    ${tripNote()}
+    <h3>Prototype data</h3>
+    <div class="minirow">${S.sample ? '<button class="btn sm" data-mode="real">Back to my empty log</button><button class="btn sm" id="reset">Reset sample data</button>' : '<button class="btn sm" data-mode="sample">Preview with sample data</button>'}</div>`;
   $('#v-block').innerHTML = h;
 }
 
+const PW = () => Math.min(S.week, 4);
+function tripNote(){
+  const t = (S.events || []).filter(e => e.kind === 'travel' && (parseIso(e.end) - parseIso(e.start)) / 864e5 >= 4).map(e => ({e, a:blockPos(e.start), b:blockPos(e.end)})).find(x => x.a);
+  if(!t) return '';
+  const {e, a, b} = t, dlStart = dateOf(1, 0); dlStart.setDate(dlStart.getDate() + (a.block - 1) * 35 + 28);
+  if(a.week === 5 && b.week === 5) return `<p class="note info">${esc(e.name)} falls in Block ${a.block}'s deload. Good timing.</p>`;
+  return `<p class="note info"><b>${esc(e.name)}</b> lands in Block ${a.block}, ${a.week === b.week ? 'week ' + a.week : 'weeks ' + a.week + '–' + b.week}. At the check-in before it, the coach can propose moving that block's deload onto the trip (or a hotel-gym version). You approve the change.</p>`;
+}
 function renderPlan(){
   const wk = WEEKS.map(x => `<tr><td>${x.name}</td><td class="mono">${x.n === 5 ? '60% fixed' : 'RPE ' + x.rpe}</td><td class="mono">${x.n === 5 ? '3×5 (DL 2×4)' : `1×${MAIN.squat.top[x.n-1]} + ${MAIN.squat.bo[x.n-1].join('×')}`}</td><td class="mono">${SESSIONS.EZ.mi[x.n-1]} + ${SESSIONS.LR.mi[x.n-1]} mi</td></tr>`).join('');
   const day = k => { const s = SESSIONS[k];
     if(s.kind === 'run') return `<div class="plan-day"><h4>${DOW[s.day]} · ${s.title}</h4><ul><li>${s.mi.slice(0,4).join(' → ')} mi, deload ${s.mi[4]} mi<em>${esc(s.cue)}</em></li></ul></div>`;
     if(s.kind === 'cond') return `<div class="plan-day"><h4>Sat · F45 class (this month)</h4><ul><li>Replaces lift-day finishers while you still have F45. From January this slot becomes the long run and finishers switch back on.</li></ul></div>`;
     const first = s.main ? `<li><b>${MAIN[s.main].name}</b>: top set + back-offs<em>warm-ups optional</em></li>` : `<li><b>${s.prim.name}</b>: ${s.prim.sets.join('/')} sets × ${s.primReps.join(' / ')}</li>`;
-    return `<div class="plan-day"><h4>${DOW[s.day]} · ${s.title}</h4><ul>${first}${s.acc.map(a => `<li>${esc(a.name)} ${a.sets[0]}×${esc(a.reps)}<em>RPE ${a.rpe}${a.opt ? ' · if time' : ''}</em></li>`).join('')}<li class="faint">Finisher: ${esc(s.fin.name)} (${s.fin.by.join('→')} ${s.fin.unit})</li></ul></div>`; };
+    return `<div class="plan-day"><h4>${DOW[s.day]} · ${s.title}</h4><ul>${first}${exList(PW(), k, false).map(a => `<li>${esc(a.name)} ${a.sets[PW()-1]}×${esc(a.reps)}<em>RPE ${a.rpe}${a.opt ? ' · if time' : ''}${a.added ? ' · added' : ''}</em></li>`).join('')}<li class="faint">Finisher: ${esc(s.fin.name)} (${s.fin.by.join('→')} ${s.fin.unit})</li></ul></div>`; };
   $('#v-plan').innerHTML = `<h3>Block 1: 4 weeks + deload</h3>
+    <p class="sample" style="margin:0 0 8px">Exercise lists show ${WEEKS[PW()-1].name}, including changes you applied to later weeks.</p>
     <p class="lede">Heavy, low-rep top set on squat, bench and deadlift; 8–15 rep accessories; two easy runs. Reps on the top set drop as RPE climbs. Every lift day has a 35–40 minute version: the main lift plus the first two accessories.</p>
     <div class="scroll"><table><thead><tr><th>Week</th><th>Top set</th><th>Squat / bench</th><th>Runs</th></tr></thead><tbody>${wk}</tbody></table></div>
     ${ORDER.map(day).join('')}
@@ -527,7 +638,9 @@ function renderPlan(){
     <li>Next week’s top set: hit the target RPE or easier → +10 lb lower / +5 lb upper; half a point over → +5; harder → hold.</li>
     <li>Low WHOOP recovery (&lt; 50%): offer the short version, top set capped at RPE 7, 2 back-offs, no finisher.</li>
     <li>Deload weights are 60% of your best top set from weeks 1–4, fixed when week 4 ends.</li>
-    <li>Moving a session moves that day’s macros (training or rest) with it.</li></ul>`;
+    <li>Moving a session moves that day’s macros (training or rest) with it.</li>
+    <li>Easy runs: heart rate capped at the top of WHOOP zone 2; the run card shows how much time was over.</li>
+    <li>Add, edit or remove an accessory for one session or for the rest of the block. Main lifts can be skipped for a day; they change between blocks, with the coach.</li></ul>`;
 }
 
 /* ---------------- interactions ---------------- */
@@ -559,9 +672,21 @@ document.addEventListener('click', e => {
   if(t.dataset.unit){ S.unit = t.dataset.unit; save(); render(); return; }
   if(t.dataset.tab){ S.tab = t.dataset.tab; S.open = null; save(); render(); scrollTo(0,0); return; }
   if(t.dataset.week){ S.week = +t.dataset.week; S.open = null; save(); render(); return; }
-  if(t.id === 'reset'){ S = fresh(); save(); render(); toast('Prototype data reset.'); return; }
+  if(t.id === 'reset'){ S = fresh(true); save(); render(); toast('Sample data reset.'); return; }
+  if(t.dataset.mode){ save(); load(t.dataset.mode === 'sample'); S.tab = 'week'; S.open = null; render(); scrollTo(0,0); return; }
+  if(t.dataset.delev){ const i = S.events.findIndex(e => e.id === t.dataset.delev), ev = S.events[i]; S.events.splice(i, 1); save(); render();
+    toast(`${ev.name} removed.`, () => { S.events.splice(i, 0, ev); save(); render(); }); return; }
   if(t.id === 'undo'){ if(undoFn) undoFn(); hideToast(); return; }
-  if(t.hasAttribute('data-close')){ S.open = null; save(); render(); return; }
+  if(t.hasAttribute('data-close')){ S.open = null; S.editing = null; save(); render(); return; }
+  if(t.dataset.edit){ S.editing = t.dataset.edit; renderSheet(); const f = document.querySelector('[data-exform] input[name=name]'); if(f){ f.scrollIntoView({block:'center'}); if(t.dataset.edit.endsWith(':new')) f.focus(); } return; }
+  if(t.hasAttribute('data-cancel-edit')){ S.editing = null; renderSheet(); return; }
+  if(t.dataset.remove){ const [id, aid] = t.dataset.remove.split(':'); const form = t.closest('form'), scope = form.elements.scope.value;
+    const name = exList(+id.slice(1, id.indexOf('-')), id.split('-')[1]).find(a => a.id === aid)?.name || 'Exercise';
+    const undo = addOp(id, scope, {type:'remove', aid}); S.editing = null; renderSheet();
+    toast(`${name} removed ${scope === 'block' ? 'from this and later weeks' : 'from this session'}.`, undo); return; }
+  if(t.dataset.skip){ S.skip[t.dataset.skip] = true; save(); renderSheet(); const id = t.dataset.skip;
+    toast('Main lift skipped this session. It stays blank in your log, not zero.', () => { delete S.skip[id]; save(); render(); }); return; }
+  if(t.dataset.unskip){ delete S.skip[t.dataset.unskip]; save(); renderSheet(); return; }
   if(t.dataset.lowrec){ S.lowrec[t.dataset.lowrec] = !S.lowrec[t.dataset.lowrec]; save(); renderSheet(); return; }
   if(t.dataset.finish){ const L = log(t.dataset.finish); L.done = true; save(); S.open = null; render(); toast('Session saved. Strain will attach from WHOOP.'); return; }
   if(t.dataset.check){ const [id, path] = t.dataset.check.split('|'); const cur = getPath(id, path) || {};
@@ -574,6 +699,27 @@ document.addEventListener('click', e => {
     setPath(id, path + '.done', !cur.done); save(); renderSheet(); return; }
   if(t.dataset.sid && !justDragged && !e.target.closest('.runbody')){
     const k = t.dataset.key; S.open = S.open === t.dataset.sid && SESSIONS[k].kind !== 'lift' ? null : t.dataset.sid; save(); render(); }
+});
+document.addEventListener('submit', e => {
+  const f = e.target;
+  if(f.id === 'evform'){ e.preventDefault(); const el = f.elements, what = el.what.value.trim(), from = el.from.value, to = el.to.value || from;
+    if(!what || !from || to < from){ toast(!what ? 'Name the event.' : !from ? 'Pick a start date.' : 'The end date is before the start.'); return; }
+    S.events.push({id:'e' + Date.now().toString(36), name:what, start:from, end:to, kind:el.kind.value}); save(); render(); toast(`${what} added. Sessions on those days get flagged.`); return; }
+  if(!f.dataset.exform) return; e.preventDefault();
+  const id = f.dataset.exform, aid = f.dataset.aid, w = +id.slice(1, id.indexOf('-'));
+  const el = f.elements, name = el.name.value.trim(), n = parseInt(el.sets.value, 10), err = f.querySelector('.err');
+  if(!name || !(n >= 1 && n <= 10)){ err.textContent = !name ? 'Give the exercise a name.' : 'Sets must be a whole number from 1 to 10.'; err.hidden = false; return; }
+  const data = {name, sets:[n,n,n,n], reps:el.reps.value.trim() || '10', rpe:el.rpe.value.trim() || '8', opt:el.opt.checked};
+  const scope = el.scope.value, k = id.split('-')[1]; let undo;
+  const cur = aid ? exList(w, k).find(a => a.id === aid) : null;
+  if(cur && cur.name.toLowerCase() !== name.toLowerCase()){ // a rename is a swap: new exercise, fresh history
+    const u1 = addOp(id, scope, {type:'remove', aid}); data.id = 'x' + Date.now().toString(36); data.added = true;
+    const u2 = addOp(id, scope, {type:'add', data}); undo = () => { u2(); u1(); };
+  }
+  else if(aid) undo = addOp(id, scope, {type:'edit', aid, data});
+  else { data.id = 'x' + Date.now().toString(36); data.added = true; undo = addOp(id, scope, {type:'add', data}); }
+  S.editing = null; renderSheet();
+  toast(`${name} ${aid ? 'updated' : 'added'} ${scope === 'block' ? 'for this and later weeks' : 'for this session'}.`, undo);
 });
 document.addEventListener('keydown', e => {
   if((e.key === 'Enter' || e.key === ' ') && e.target.dataset?.sid){ e.preventDefault(); e.target.click(); }
@@ -640,6 +786,7 @@ document.addEventListener('pointermove', e => { if(e.pointerType !== 'touch' && 
 document.addEventListener('pointerup', e => { if(e.pointerType !== 'touch') up(false); });
 document.addEventListener('contextmenu', e => { if(e.target.closest('.card')) e.preventDefault(); });
 
+$('#exlib').innerHTML = LIB.map(n => `<option value="${esc(n)}">`).join('');
 render();
 }
 </script>

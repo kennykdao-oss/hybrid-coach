@@ -1,6 +1,7 @@
 # Changelog
 ## Unreleased · Training tracker prototype
 - `prototype/training/index.html`: clickable phone prototype (synthetic data) of the training tracker: week calendar with press-and-hold drag to move sessions, lift logging (prescribed sets × reps @ RPE, optional warm-ups, back-offs from the day's top set, tap ✓ to log as prescribed, short-on-time and low-recovery versions), run cards with WHOOP metrics, block view with top-set progression, mileage and 60% deload, lb/kg toggle. See D-039.
+- Prototype: add / edit / remove exercises (this session or this and later weeks; renames start a fresh history), skip a main lift for a day, "Plan around" events that flag colliding sessions, heart-rate-cap easy runs, empty log by default with a sample-data preview.
 
 ## 0.5.2: 2026-12-07 · Phase & targets
 - Settings → Phase & targets: choose cut, maintenance, build, calibration or travel with a start date (ends the previous phase; audited). See current targets; set them yourself with a Check step (kcal + safety check). New `GET/PUT /api/phase`, `POST /api/targets/check`. Tests: 77.
