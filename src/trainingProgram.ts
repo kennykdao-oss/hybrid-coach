@@ -23,7 +23,7 @@ export type Program = {
   f45_weeks: number[];               // weeks that start with F45 switched on
 };
 
-const A = (key: string, name: string, sets: number[], reps: string, rpe: string, opt = false): Accessory => ({ key, name, sets, reps, rpe, opt });
+const A = (key: string, name: string, sets: number[], reps: string, rpe: string, opt = false, ss?: string): Accessory => ({ key, name, sets, reps, rpe, opt, ...(ss ? { ss } : {}) });
 const ZONE2 = "Heart rate capped at the top of WHOOP zone 2. Walk hills if you drift over.";
 
 export const BLOCK_1: Program = {
@@ -42,7 +42,7 @@ export const BLOCK_1: Program = {
       fin: { name: "Bike 30 s hard / 30 s easy", unit: "rounds", by: [8, 10, 10, 12] } },
     { key: "UA", kind: "lift", title: "Upper A · Bench", day: 1, main: "bench",
       acc: [A("bbrow", "Barbell Row", [4, 4, 3, 3], "8", "7–8"), A("lpd", "Lat Pulldown", [3, 3, 3, 3], "10", "8"),
-        A("clr", "Cable Lateral Raise", [3, 3, 3, 3], "12–15", "8–9", true), A("arms", "EZ Curl + Rope Pushdown (superset)", [3, 3, 3, 3], "12", "8–9", true)],
+        A("clr", "Cable Lateral Raise", [3, 3, 3, 3], "12–15", "8–9", true), A("ezc", "EZ Curl", [3, 3, 3, 3], "12", "8–9", true, "arms"), A("rpd", "Rope Pushdown", [3, 3, 3, 3], "12", "8–9", true, "arms")],
       fin: { name: "Row erg 250 m hard, 1 min rest", unit: "rounds", by: [4, 5, 5, 6] } },
     { key: "EZ", kind: "run", title: "Easy Run", day: 2, miles: [2.5, 3, 3.5, 3.5, 2], cue: ZONE2 },
     { key: "LB", kind: "lift", title: "Lower B · Deadlift", day: 3, main: "dead",

@@ -14,13 +14,14 @@
   - New read-only connector tool `get_training`: sessions done, moved or skipped; top set vs target RPE; runs vs the heart-rate cap; exercise changes; the next 3 weeks against holidays and trips; block review due.
   - Coaching instructions v0.3 add a training step, a look-ahead step and the end-of-block review.
   - The HYBRID Coach page uses the new tool and adds a "Plan my training weeks" prompt.
+- Supersets (D-042): exercises in a superset show together (A1/A2), each with its own weight and reps boxes. Pair any two exercises with "Superset with" when adding or editing. Upper A's curl + pushdown superset is now two exercises (migration `0010_supersets.sql` updates existing blocks).
 - Phone notifications (D-041). Turn them on in Settings → Notifications from the Home Screen app.
   - Weekly check-in: Sunday 11 AM, plus a 6 PM follow-up only if you haven't done it.
   - Training-day morning: 7 AM, with today's session and your recovery if it's low.
   - Evening log reminder: 8 PM, only if today's session isn't marked done.
   - Each reminder can be turned off or moved, and you can send a test.
   - Web Push with end-to-end encrypted payloads; no new service or secret. Migration `0009_notifications.sql`; hourly cron.
-- Tests: 120 server tests (43 new) + browser E2E on an iPhone viewport (start block, log, add/undo/remove exercise, touch drag + undo, low recovery, WHOOP run, F45 switch, events, kg toggle).
+- Tests: 124 server tests (47 new) + browser E2E on an iPhone viewport (start block, log, add/undo/remove exercise, touch drag + undo, low recovery, WHOOP run, F45 switch, events, kg toggle).
 
 ## Training tracker prototype
 - `prototype/training/index.html`: clickable phone prototype (synthetic data) of the training tracker: week calendar with press-and-hold drag to move sessions, lift logging (prescribed sets × reps @ RPE, optional warm-ups, back-offs from the day's top set, tap ✓ to log as prescribed, short-on-time and low-recovery versions), run cards with WHOOP metrics, block view with top-set progression, mileage and 60% deload, lb/kg toggle. See D-039.

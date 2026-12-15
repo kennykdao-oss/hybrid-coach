@@ -189,6 +189,7 @@ CREATE TABLE training_exercise_change (id, block_id, slot, scope /* session|bloc
   exercise_key, data_json, actor, created_at, reverted_at);
 ```
 - The program is copied into the block when it is created, so changing `src/trainingProgram.ts` never rewrites an existing block.
+- Accessories may carry a superset group `ss` (D-042); partners are logged separately, under their own `exercise_key`.
 - Exercise changes are append-only and replayed in order (`T.applyChanges`); Undo sets `reverted_at`. A rename is a remove plus an add with a new key, so the new exercise starts its own history.
 - Moves and status changes of a session are logged in `correction` (actor = owner). Days inside a block are rest days unless a session is scheduled there; a manual `day_override` still wins.
 - Holidays, trips and busy stretches are `context_item` rows (kind holiday|travel|busy, source owner).

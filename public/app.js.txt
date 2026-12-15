@@ -715,7 +715,7 @@ function trainProgram(v, P) {
     ${P.slots.map(s => `<div class="tplan"><h4>${TDOW[s.day]} · ${esc(s.title)}</h4><ul>
       ${s.main ? `<li><b>${esc(P.main[s.main].name)}</b>: top set + back-offs at ${Math.round(P.backoff_pct * 100)}% <span class="faint small">warm-ups optional</span></li>` : ""}
       ${s.prim ? `<li><b>${esc(s.prim.name)}</b>: ${s.prim.sets.join("/")} sets × ${esc(s.prim.reps.join(" / "))}</li>` : ""}
-      ${(s.acc || []).map(a => `<li>${esc(a.name)} ${a.sets[0]}×${esc(a.reps)} <span class="faint small">RPE ${esc(a.rpe)}${a.opt ? " · if time" : ""}</span></li>`).join("")}
+      ${(s.acc || []).map(a => `<li>${esc(a.name)} ${a.sets[0]}×${esc(a.reps)} <span class="faint small">RPE ${esc(a.rpe)}${a.ss ? " · superset" : ""}${a.opt ? " · if time" : ""}</span></li>`).join("")}
       ${s.fin ? `<li class="faint">Finisher: ${esc(s.fin.name)} (${s.fin.by.join("→")} ${esc(s.fin.unit)})</li>` : ""}
       ${s.miles ? `<li>${s.miles.slice(0, -1).join(" → ")} mi, deload ${s.miles[s.miles.length - 1]} mi <span class="faint small">${esc(s.cue)}</span></li>` : ""}
       ${s.kind === "cond" ? `<li>Only in F45 weeks. Replaces the lift-day finishers.</li>` : ""}</ul></div>`).join("")}</section>`;
@@ -841,7 +841,11 @@ async function sessionSheet(id, keepScroll) {
   h += `<div class="topts"><label class="switch"><input type="checkbox" data-tflag="short_version" ${short ? "checked" : ""}>Short on time: main lift + 2 accessories</label></div>`;
   if (d.flags.main_skipped) h += `<div class="tex skipped"><span class="txn">${esc((d.main || d.prim).name)}</span><span class="small muted">skipped this session</span><button class="btn sm ghost" data-tflag="main_skipped" data-off>Restore</button></div>`;
   else if (d.main) h += mainBlock(d, u); else if (d.prim) h += workBlock(d, d.prim, u, true);
-  for (const a of accs) h += tr.editing === a.key ? exForm(d, a) : workBlock(d, a, u, false);
+  for (const g of groupSS(accs)) {
+    const one = (a, tag) => (tr.editing === a.key ? exForm(d, a) : workBlock(d, a, u, false, tag));
+    h += g.items.length > 1 ? `<div class="tss" role="group" aria-label="Superset"><div class="tssh"><b>Superset</b><span>One set of each back to back, then rest. Log each exercise's own weight.</span></div>
+      ${g.items.map((a, i) => one(a, `A${i + 1}`)).join("")}</div>` : one(g.items[0]);
+  }
   if (hidden) h += `<p class="small muted">${hidden} “if time” exercise${hidden > 1 ? "s" : ""} hidden. Turn off “Short on time” to see them.</p>`;
   h += tr.editing === "new" ? exForm(d, null) : `<button class="btn tadd" data-tedit="new">+ Add exercise</button>`;
   if (d.finisher) h += `<div class="tex"><div class="txh"><span class="txn">Finisher</span><span class="small muted">optional</span></div><div class="small muted">${esc(d.finisher.name)} × ${d.finisher.target} ${esc(d.finisher.unit)}</div>
@@ -881,10 +885,20 @@ function mainBlock(d, u) {
       ${setRow("Top", `1×${M.top.reps}`, "main", "top", 0, M.logged.top, { w: S.value, r: M.top.reps, rpe: M.top.rpe }, true)}
       ${Array.from({ length: M.backoff.sets }, (_, i) => setRow("B" + (i + 1), `×${M.backoff.reps}`, "main", "backoff", i, at(M.logged.backoff, i), { w: M.backoff.value, r: M.backoff.reps }, true)).join("")}</div></div>`;
 }
-function workBlock(d, a, u, isPrim) {
+/** Superset partners together, at the first partner's position; a group with one exercise left is a normal exercise. */
+function groupSS(list) {
+  const n = {}; list.forEach(a => { if (a.ss) n[a.ss] = (n[a.ss] || 0) + 1; });
+  const out = [], seen = new Set();
+  for (const a of list) {
+    if (a.ss && n[a.ss] > 1) { if (!seen.has(a.ss)) { seen.add(a.ss); out.push({ items: list.filter(x => x.ss === a.ss) }); } }
+    else out.push({ items: [a] });
+  }
+  return out;
+}
+function workBlock(d, a, u, isPrim, tag) {
   const at = i => a.logged.find(x => x.i === i);
   const ctl = isPrim ? `<button class="tlink" data-tflag="main_skipped">Skip today</button>` : `<button class="tlink" data-tedit="${esc(a.key)}" aria-label="Edit ${esc(a.name)}">Edit</button>`;
-  return `<div class="tex${a.opt ? " optional" : ""}"><div class="txh"><span class="txn">${esc(a.name)}${a.added ? `<span class="ttag">added</span>` : ""}</span><span class="trpe">RPE ${esc(a.rpe)}</span>${ctl}</div>
+  return `<div class="tex${a.opt ? " optional" : ""}"><div class="txh"><span class="txn">${tag ? `<span class="tsst">${tag}</span>` : ""}${esc(a.name)}${a.added ? `<span class="ttag">added</span>` : ""}</span><span class="trpe">RPE ${esc(a.rpe)}</span>${ctl}</div>
     <div class="small muted">${a.sets}×${esc(a.reps)}${a.key === "pu" ? " · weight = added load, blank = bodyweight" : ""}</div>
     ${a.last ? `<div class="tsug">${a.locked ? `<span class="tlock">Locked</span> <b>${a.placeholder} ${u}</b> · 60% of week ${a.last.week}` : `Last: <b>${a.last.value} ${u}</b> × ${a.last.reps ?? "?"} (${esc(fmtShort(a.last.date))})`}</div>` : ""}
     <div class="tsets norpe"><span></span><span class="thd">${u}</span><span class="thd">reps</span><span></span>
@@ -898,6 +912,9 @@ function exForm(d, a) {
       <div class="field"><label>Reps</label><input class="inp" name="reps" maxlength="20" value="${esc(a?.reps ?? "10–12")}"></div>
       <div class="field"><label>RPE</label><input class="inp" name="rpe" maxlength="10" value="${esc(a ? String(a.rpe).replace("≤ ", "") : "8")}"></div></div>
     <label class="tradio"><input type="checkbox" name="opt" ${a?.opt ? "checked" : ""}>“If time”: hidden when short on time</label>
+    ${(() => { const others = d.accessories.filter(x => x.key !== a?.key), partner = a?.ss ? others.find(x => x.ss === a.ss) : null;
+      return others.length ? `<div class="field"><label>Superset with</label><select class="inp" name="ss"><option value="">No superset</option>
+        ${others.map(x => `<option value="${esc(x.key)}" ${partner?.key === x.key ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>` : ""; })()}
     <fieldset><legend class="small muted">Apply to</legend><label class="tradio"><input type="radio" name="scope" value="session" checked>This session only</label>
       <label class="tradio"><input type="radio" name="scope" value="block">This session and every later week</label></fieldset>
     <p class="err" hidden></p>
@@ -945,7 +962,7 @@ document.addEventListener("submit", e => {
   const f = e.target; if (!f.dataset?.exform) return; e.preventDefault();
   const el = f.elements, name = el.name.value.trim(), sets = parseInt(el.sets.value, 10), err = f.querySelector(".err");
   if (!name || !(sets >= 1 && sets <= 10)) { err.hidden = false; err.textContent = !name ? "Give the exercise a name." : "Sets must be a whole number from 1 to 10."; return; }
-  const data = { name, sets, reps: el.reps.value.trim() || "10", rpe: el.rpe.value.trim(), opt: el.opt.checked }, scope = f.querySelector("[name=scope]:checked").value, key = f.dataset.key;
+  const data = { name, sets, reps: el.reps.value.trim() || "10", rpe: el.rpe.value.trim(), opt: el.opt.checked, ...(el.ss ? { superset_with: el.ss.value || null } : {}) }, scope = f.querySelector("[name=scope]:checked").value, key = f.dataset.key;
   exChange(key ? { op: "edit", scope, exercise_key: key, data } : { op: "add", scope, data }, `${name} ${key ? "updated" : "added"} ${scope === "block" ? "for this and later weeks" : "for this session"}.`);
 });
 const closeTrainSheet = () => { closeSheet(); document.body.classList.remove("locked"); tr.editing = null; route(); };

@@ -262,3 +262,47 @@ describe("weekly check-in", () => {
     expect(r.body.block).toBeNull(); expect(r.body.note).toMatch(/Train/);
   });
 });
+
+describe("supersets", () => {
+  it("new blocks log the arm superset as two exercises with their own weights", async () => {
+    const { sess } = await setup(); const ua = sess(1, "UA");
+    const s = (await call("GET", `/api/training/sessions/${ua.id}`)).body;
+    const arms = s.accessories.filter((a: any) => a.ss === "arms");
+    expect(arms.map((a: any) => a.name)).toEqual(["EZ Curl", "Rope Pushdown"]);
+    await call("PUT", `/api/training/sessions/${ua.id}/sets`, { exercise_key: "ezc", kind: "work", set_index: 0, weight: 60, reps: 12, done: true, unit: "lb" });
+    await call("PUT", `/api/training/sessions/${ua.id}/sets`, { exercise_key: "rpd", kind: "work", set_index: 0, weight: 42.5, reps: 12, done: true, unit: "lb" });
+    const after = (await call("GET", `/api/training/sessions/${ua.id}`)).body.accessories;
+    expect(after.find((a: any) => a.key === "ezc").logged[0].value).toBe(60);
+    expect(after.find((a: any) => a.key === "rpd").logged[0].value).toBe(42.5);
+  });
+  it("pairs exercises from the add/edit form, and unpairs", async () => {
+    const { sess } = await setup(); const la = sess(1, "LA"), path = `/api/training/sessions/${la.id}`;
+    const r = await call("POST", `${path}/exercises`, { op: "add", scope: "block", data: { name: "Leg Extension", sets: 3, reps: "12", rpe: "8", superset_with: "lc" } });
+    expect(r.status).toBe(201); expect(r.body.change_ids).toHaveLength(2);   // the partner joins the group too
+    const acc = (await call("GET", path)).body.accessories, x = acc.find((a: any) => a.name === "Leg Extension");
+    expect(x.ss).toBe("ss_lc"); expect(acc.find((a: any) => a.key === "lc").ss).toBe("ss_lc");
+    // Later weeks too (block scope).
+    expect((await call("GET", `/api/training/sessions/${sess(3, "LA").id}`)).body.accessories.filter((a: any) => a.ss === "ss_lc")).toHaveLength(2);
+    expect((await call("POST", `${path}/exercises`, { op: "add", scope: "session", data: { name: "Z", sets: 3, reps: "10", superset_with: "nope" } })).status).toBe(400);
+    // Editing without touching the superset keeps it; null leaves it.
+    await call("POST", `${path}/exercises`, { op: "edit", scope: "session", exercise_key: x.key, data: { name: "Leg Extension", sets: 4, reps: "12", rpe: "8" } });
+    expect((await call("GET", path)).body.accessories.find((a: any) => a.key === x.key)).toMatchObject({ sets: 4, ss: "ss_lc" });
+    await call("POST", `${path}/exercises`, { op: "edit", scope: "session", exercise_key: x.key, data: { name: "Leg Extension", sets: 4, reps: "12", rpe: "8", superset_with: null } });
+    expect((await call("GET", path)).body.accessories.find((a: any) => a.key === x.key).ss).toBeNull();
+    // Undo restores the pairing.
+    await call("POST", "/api/training/changes/revert", { ids: r.body.change_ids });
+    expect((await call("GET", `/api/training/sessions/${sess(3, "LA").id}`)).body.accessories.some((a: any) => a.ss)).toBe(false);
+  });
+  it("migration 0010 splits the old combined exercise in existing blocks, once, audited", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { id } = await setup();
+    const fixed = q("SELECT program_json FROM training_block WHERE id = ?", id)[0].program_json;
+    const old = fixed.replace(/\{"key":"ezc".*?"ss":"arms"\},\{"key":"rpd".*?"ss":"arms"\}/, '{"key":"arms","name":"EZ Curl + Rope Pushdown (superset)","sets":[3,3,3,3],"reps":"12","rpe":"8–9","opt":true}');
+    expect(old).not.toBe(fixed);
+    env.DB.db.prepare("UPDATE training_block SET program_json = ? WHERE id = ?").run(old, id);
+    const sql = readFileSync(new URL("../migrations/0010_supersets.sql", import.meta.url), "utf8");
+    env.DB.db.exec(sql); env.DB.db.exec(sql);
+    expect(q("SELECT program_json FROM training_block WHERE id = ?", id)[0].program_json).toBe(fixed);
+    expect(q("SELECT actor, row_key FROM correction WHERE field = 'program_json'")).toEqual([{ actor: "migration_0010", row_key: id }]);
+  });
+});

@@ -51,7 +51,8 @@ export function warmups(topKg: number | null, unit: Unit) {
 }
 
 // ---------------- accessories: owner changes ----------------
-export type Accessory = { key: string; name: string; sets: number[]; reps: string; rpe: string; opt: boolean; added?: boolean };
+/** `ss`: superset group. Exercises in a session that share it are done back to back, each logged with its own weight and reps. */
+export type Accessory = { key: string; name: string; sets: number[]; reps: string; rpe: string; opt: boolean; added?: boolean; ss?: string | null };
 export type Change = { scope: "session" | "block"; from_week: number; session_id: string | null; op: "add" | "edit" | "remove"; exercise_key: string; data: Partial<Accessory> | null };
 
 /** The accessory list for one session: block-scope changes from their week on, then this session's own changes, each in created order. */
@@ -64,6 +65,17 @@ export function applyChanges(base: Accessory[], changes: Change[], week: number,
     else if (c.op === "edit" && c.data) list = list.map(a => (a.key === c.exercise_key ? { ...a, ...c.data, key: a.key, sets: (c.data!.sets ?? a.sets).slice() } : a));
   }
   return list;
+}
+/** Session order with superset partners placed together (at the first partner's position). A group with one exercise left is a normal exercise. */
+export function groupSupersets<A extends { key: string; ss?: string | null }>(list: A[]): { ss: string | null; items: A[] }[] {
+  const count = new Map<string, number>();
+  for (const a of list) if (a.ss) count.set(a.ss, (count.get(a.ss) ?? 0) + 1);
+  const out: { ss: string | null; items: A[] }[] = [], seen = new Set<string>();
+  for (const a of list) {
+    if (a.ss && (count.get(a.ss) ?? 0) > 1) { if (seen.has(a.ss)) continue; seen.add(a.ss); out.push({ ss: a.ss, items: list.filter(x => x.ss === a.ss) }); }
+    else out.push({ ss: null, items: [a] });
+  }
+  return out;
 }
 
 // ---------------- runs ----------------

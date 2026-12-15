@@ -1,0 +1,7 @@
+-- Split the Upper A arm superset into two exercises, each logged with its own weight (D-042).
+-- Blocks keep a snapshot of their program, so existing blocks are fixed here once: exact-text swap, audited in correction.
+INSERT INTO correction (id, table_name, row_key, field, old_value, new_value, reason, actor, created_at)
+  SELECT lower(hex(randomblob(13))), 'training_block', id, 'program_json', '{"key":"arms","name":"EZ Curl + Rope Pushdown (superset)","sets":[3,3,3,3],"reps":"12","rpe":"8–9","opt":true}', '{"key":"ezc","name":"EZ Curl","sets":[3,3,3,3],"reps":"12","rpe":"8–9","opt":true,"ss":"arms"},{"key":"rpd","name":"Rope Pushdown","sets":[3,3,3,3],"reps":"12","rpe":"8–9","opt":true,"ss":"arms"}', 'superset split into two exercises', 'migration_0010', strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+  FROM training_block WHERE instr(program_json, '{"key":"arms","name":"EZ Curl + Rope Pushdown (superset)","sets":[3,3,3,3],"reps":"12","rpe":"8–9","opt":true}') > 0;
+UPDATE training_block SET program_json = replace(program_json, '{"key":"arms","name":"EZ Curl + Rope Pushdown (superset)","sets":[3,3,3,3],"reps":"12","rpe":"8–9","opt":true}', '{"key":"ezc","name":"EZ Curl","sets":[3,3,3,3],"reps":"12","rpe":"8–9","opt":true,"ss":"arms"},{"key":"rpd","name":"Rope Pushdown","sets":[3,3,3,3],"reps":"12","rpe":"8–9","opt":true,"ss":"arms"}'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+  WHERE instr(program_json, '{"key":"arms","name":"EZ Curl + Rope Pushdown (superset)","sets":[3,3,3,3],"reps":"12","rpe":"8–9","opt":true}') > 0;

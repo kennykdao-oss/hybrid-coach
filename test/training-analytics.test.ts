@@ -106,3 +106,10 @@ describe("calendar", () => {
     expect(c.map(x => [x.session.id, x.events])).toEqual([[1, ["Christmas"]], [3, ["Trip"]]]);
   });
 });
+
+describe("supersets", () => {
+  it("places partners together and drops a group of one", () => {
+    const L = [{ key: "a" }, { key: "b", ss: "g" }, { key: "c" }, { key: "d", ss: "g" }, { key: "e", ss: "h" }];
+    expect(T.groupSupersets(L).map(g => [g.ss, g.items.map(i => i.key)])).toEqual([[null, ["a"]], ["g", ["b", "d"]], [null, ["c"]], [null, ["e"]]]);
+  });
+});

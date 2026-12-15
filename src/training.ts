@@ -49,7 +49,7 @@ async function sessionsOf(db: D1Database, blockId: string): Promise<Session[]> {
   return (await db.prepare("SELECT * FROM training_session WHERE block_id = ? ORDER BY week, scheduled_date").bind(blockId).all<Session>()).results;
 }
 async function changesOf(db: D1Database, blockId: string, slot: string): Promise<T.Change[]> {
-  return (await db.prepare("SELECT * FROM training_exercise_change WHERE block_id = ? AND slot = ? AND reverted_at IS NULL ORDER BY created_at, id").bind(blockId, slot).all<any>())
+  return (await db.prepare("SELECT * FROM training_exercise_change WHERE block_id = ? AND slot = ? AND reverted_at IS NULL ORDER BY created_at, rowid").bind(blockId, slot).all<any>())
     .results.map(r => ({ scope: r.scope, from_week: r.from_week, session_id: r.session_id, op: r.op, exercise_key: r.exercise_key, data: r.data_json ? JSON.parse(r.data_json) : null }));
 }
 async function events(db: D1Database, from: string, to: string) {
@@ -268,12 +268,13 @@ training.get("/sessions/:id", async c => {
   }
   const work = async (key: string, name: string, nSets: number, reps: string, rpeTxt: string, opt: boolean, added = false) => {
     const last = await lastWork(db, key, s.scheduled_date);
-    return { key, name, sets: nSets, reps, rpe: rpeTxt, opt, added, last: last ? { week: last.week, date: last.date, value: T.show(last.kg, unit), reps: last.reps } : null,
+    return { key, name, sets: nSets, reps, rpe: rpeTxt, opt, added, ss: ssOf.get(key) ?? null, last: last ? { week: last.week, date: last.date, value: T.show(last.kg, unit), reps: last.reps } : null,
       placeholder: last ? T.plate(dl ? last.kg * P.deload.pct : last.kg, unit) : null, locked: dl && !!last, logged: logged(key, "work") };
   };
+  const accList = await accessoriesFor(db, b, s, slot), ssOf = new Map(accList.map(a => [a.key, a.ss ?? null]));
   const prim = slot.prim ? await work("prim", slot.prim.name, dl ? P.deload.acc_sets : slot.prim.sets[w - 1]!, dl ? "8" : slot.prim.reps[w - 1]!, dl ? `≤ ${P.deload.rpe}` : String(rpe), false) : null;
   const accs = [];
-  for (const a of await accessoriesFor(db, b, s, slot))
+  for (const a of accList)
     accs.push(await work(a.key, a.name, dl ? Math.min(P.deload.acc_sets, a.sets[P.weeks.length - 1] ?? 2) : a.sets[Math.min(w, a.sets.length) - 1]!, dl ? a.reps : a.reps, dl ? `≤ ${P.deload.rpe}` : a.rpe, a.opt, !!a.added));
   const finisherOff = !slot.fin ? null : dl ? "deload" : cond === "f45" ? "f45" : low ? "low_recovery" : null;
   const wh = whMap.get(s.id) ?? null;
@@ -332,7 +333,8 @@ training.patch("/sessions/:id", async c => {
 });
 
 const ExData = z.object({ name: z.string().trim().min(1).max(80), sets: z.number().int().min(1).max(10), reps: z.string().trim().min(1).max(20),
-  rpe: z.string().trim().max(10).default(""), opt: z.boolean().default(false) });
+  rpe: z.string().trim().max(10).default(""), opt: z.boolean().default(false),
+  superset_with: z.string().min(1).max(40).nullable().optional() });   // another exercise's key in this session, or null to leave a superset
 const ExIn = z.discriminatedUnion("op", [
   z.object({ op: z.literal("add"), scope: z.enum(["session", "block"]), data: ExData }),
   z.object({ op: z.literal("edit"), scope: z.enum(["session", "block"]), exercise_key: z.string().min(1).max(40), data: ExData }),
@@ -349,8 +351,22 @@ training.post("/sessions/:id/exercises", async c => {
   const row = (op: string, key: string, data: unknown) => { const id = ulid();
     return { id, st: db.prepare(`INSERT INTO training_exercise_change (id, block_id, slot, scope, session_id, from_week, op, exercise_key, data_json, actor, created_at) VALUES (?,?,?,?,?,?,?,?,?, 'owner', ?)`)
       .bind(id, b.id, slot.key, d.scope, d.scope === "session" ? s.id : null, s.week, op, key, data ? JSON.stringify(data) : null, now) }; };
-  const ex = (v: z.infer<typeof ExData>) => ({ name: v.name, sets: Array(Math.max(b.program.weeks.length, 4)).fill(v.sets), reps: v.reps, rpe: v.rpe, opt: v.opt });
+  // Superset: join the partner's group, or start one named after the partner (the partner joins it too).
+  let ss: string | null | undefined, partnerEdit: { key: string; data: unknown } | null = null;
+  if (d.op !== "remove") {
+    const w = d.data.superset_with;
+    if (w === null) ss = null;
+    else if (w === undefined) ss = cur?.ss ?? null;
+    else {
+      const partner = list.find(a => a.key === w);
+      if (!partner || partner.key === cur?.key) return bad(c, "Pick another exercise from this session to superset with.");
+      ss = partner.ss ?? "ss_" + partner.key;
+      if (!partner.ss) partnerEdit = { key: partner.key, data: { name: partner.name, sets: partner.sets, reps: partner.reps, rpe: partner.rpe, opt: partner.opt, ss } };
+    }
+  }
+  const ex = (v: z.infer<typeof ExData>) => ({ name: v.name, sets: Array(Math.max(b.program.weeks.length, 4)).fill(v.sets), reps: v.reps, rpe: v.rpe, opt: v.opt, ss: ss ?? null });
   const out: { id: string; st: D1PreparedStatement }[] = [];
+  if (partnerEdit) out.push(row("edit", partnerEdit.key, partnerEdit.data));
   if (d.op === "add") out.push(row("add", "x" + ulid().toLowerCase(), ex(d.data)));
   else if (d.op === "remove") out.push(row("remove", cur!.key, null));
   else if (cur!.name.toLowerCase() !== d.data.name.toLowerCase()) {
