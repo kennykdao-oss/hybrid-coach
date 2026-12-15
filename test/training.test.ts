@@ -300,9 +300,20 @@ describe("supersets", () => {
     const old = fixed.replace(/\{"key":"ezc".*?"ss":"arms"\},\{"key":"rpd".*?"ss":"arms"\}/, '{"key":"arms","name":"EZ Curl + Rope Pushdown (superset)","sets":[3,3,3,3],"reps":"12","rpe":"8–9","opt":true}');
     expect(old).not.toBe(fixed);
     env.DB.db.prepare("UPDATE training_block SET program_json = ? WHERE id = ?").run(old, id);
+    // Owner had logged on the combined exercise and made it required for that session.
+    const ua = q("SELECT id FROM training_session WHERE block_id = ? AND week = 1 AND slot = 'UA'", id)[0].id;
+    env.DB.db.prepare("INSERT INTO training_set (id, session_id, exercise_key, exercise_name, kind, set_index, weight_kg, reps, done, created_at, updated_at) VALUES ('s1', ?, 'arms', 'EZ Curl + Rope Pushdown (superset)', 'work', 0, 11.34, 12, 1, 'x', 'x')").run(ua);
+    env.DB.db.prepare(`INSERT INTO training_exercise_change (id, block_id, slot, scope, session_id, from_week, op, exercise_key, data_json, actor, created_at)
+      VALUES ('c1', ?, 'UA', 'session', ?, 1, 'edit', 'arms', '{"name":"EZ Curl + Rope Pushdown (superset)","sets":[3,3,3,3],"reps":"12","rpe":"8–9","opt":false}', 'owner', '2026-12-15T11:54:25.818Z')`).run(id, ua);
     const sql = readFileSync(new URL("../migrations/0010_supersets.sql", import.meta.url), "utf8");
     env.DB.db.exec(sql); env.DB.db.exec(sql);
     expect(q("SELECT program_json FROM training_block WHERE id = ?", id)[0].program_json).toBe(fixed);
     expect(q("SELECT actor, row_key FROM correction WHERE field = 'program_json'")).toEqual([{ actor: "migration_0010", row_key: id }]);
+    expect(q("SELECT exercise_key, exercise_name FROM training_set WHERE id = 's1'")).toEqual([{ exercise_key: "ezc", exercise_name: "EZ Curl" }]);
+    expect(q("SELECT field, old_value, new_value FROM correction WHERE row_key = 's1'")).toEqual([{ field: "exercise_key", old_value: "arms", new_value: "ezc" }]);
+    const acc = (await call("GET", `/api/training/sessions/${ua}`)).body.accessories;
+    expect(acc.filter((a: any) => a.ss === "arms").map((a: any) => [a.name, a.opt])).toEqual([["EZ Curl", false], ["Rope Pushdown", false]]);
+    expect(acc.find((a: any) => a.key === "ezc").logged[0]).toMatchObject({ value: 25, reps: 12 });
+    expect(q("SELECT exercise_key, COUNT(*) n FROM training_exercise_change WHERE exercise_key IN ('ezc','rpd') GROUP BY exercise_key")).toEqual([{ exercise_key: "ezc", n: 1 }, { exercise_key: "rpd", n: 1 }]);
   });
 });
