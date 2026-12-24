@@ -272,12 +272,14 @@ async function historyPage(m) {
   const t = localToday(), range = state.histRange || "90";
   const from = range === "all" ? "2022-07-01" : addDays(t, -(+range) + 1);
   m.innerHTML = `<div class="head"><div><h1>History</h1><div class="eyebrow">Weight and food</div></div>
-    <div class="row">${[["90", "90 days"], ["365", "1 year"], ["all", "Everything"]].map(([k, l]) => `<button class="btn sm ${k === range ? "dark" : ""}" data-r="${k}">${l}</button>`).join("")}</div></div>
-    <div class="grid"><section class="sec c12"><div class="sh"><h2>Weight</h2><span class="small muted">dots = weigh-ins · line = 7-day average</span></div><div class="chart" id="hchart"><p class="muted small">Loading…</p></div></section>
+    <div class="seg">${[["90", "90 days"], ["365", "1 year"], ["all", "Everything"]].map(([k, l]) => `<button data-r="${k}" aria-pressed="${k === range}">${l}</button>`).join("")}</div></div>
+    <div class="grid"><section class="sec c12"><div class="hnow" id="h-now"><div class="big">—</div></div><div class="small muted" style="margin:18px 0 10px">Dots are weigh-ins, the line is the 7-day average</div><div class="chart" id="hchart"><p class="muted small">Loading…</p></div></section>
     <section class="sec c12"><div class="sh"><h2>Last 30 days</h2></div><div id="hlog"><p class="muted small">Loading…</p></div></section></div>`;
   m.querySelectorAll("[data-r]").forEach(b => b.addEventListener("click", () => { state.histRange = b.dataset.r; route(); }));
   const [wt, sm] = await Promise.all([call(`/api/weight?from=${from}&to=${t}`), call(`/api/summary?from=${addDays(t, -29)}&to=${t}`)]);
-  const days = wt.days, many = days.length > 200;
+  const days = wt.days, many = days.length > 200, last = days.findLast(d => d.lb != null);
+  if (!$("#h-now")) return;
+  $("#h-now").innerHTML = `<div class="big">${last ? f1(last.lb) : "—"}</div><div class="tcap"><b>lb</b><span>${last ? esc(fmtLong(last.date)) : "No weigh-ins yet"}</span></div>`;
   state.redraw = () => { const el = $("#hchart"); if (!el) return;
     lineChart(el, { h: 240, x0: 0, x1: days.length - 1, aria: "Weight history", ref: state.home?.goal_lb ?? null,
       series: [{ pts: days.map((d, i) => [i, d.lb]), dots: true, r: many ? 1.4 : 2.3, color: css("--muted") }, { pts: days.map((d, i) => [i, d.avg7_lb]), color: css("--accent") }],
@@ -412,6 +414,12 @@ async function notifCard() {
 
 // ---------------- Coach (proposals, action items, journal) ----------------
 const MAC = [["kcal", "Calories", ""], ["protein_g", "Protein", " g"], ["carbs_g", "Carbs", " g"], ["fat_g", "Fat", " g"], ["fiber_g", "Fiber", " g"], ["water_ml", "Water", " mL"]];
+/** The changed calorie target as the one big number. Both values come from the proposal itself. */
+function proposalLead(p) {
+  const at = dt => [p.current_snapshot?.[dt]?.kcal, p.payload[dt]?.kcal], diff = ([a, b]) => b != null && (a == null || Math.round(a) !== Math.round(b));
+  const dt = ["training", "rest"].find(k => diff(at(k))) ?? "training", [now, next] = at(dt);
+  return `<b>${dt === "rest" ? "Rest days" : "Training days"}</b><div class="tkcal"><div class="big">${f0(next)}</div><div class="tcap"><b>kcal proposed</b><span>${now == null ? "No target now" : `${f0(now)} now`}</span></div></div>`;
+}
 function proposalTable(p) {
   const cur = p.current_snapshot, nw = p.payload;
   const cell = (o, k, u) => (o && o[k] != null ? `${f0(o[k])}${u}` : "—");
@@ -422,14 +430,16 @@ function proposalTable(p) {
   return `<div class="tablewrap"><table class="t"><thead><tr><th></th><th></th><th>Now</th><th>Proposed</th></tr></thead><tbody>${row("training", "Training days")}${row("rest", "Rest days")}</tbody></table></div>`;
 }
 async function coachPage(m) {
-  const [{ proposals }, coach, conn] = await Promise.all([call("/api/proposals"), call("/api/coach"), call("/api/connector")]);
+  const [{ proposals }, coach, conn, pics] = await Promise.all([call("/api/proposals"), call("/api/coach"), call("/api/connector"), call("/api/photos").catch(() => ({ photos: [] }))]);
   const pending = proposals.filter(p => p.status === "pending"), decided = proposals.filter(p => p.status !== "pending");
   const PILL = { approved: ["good", "Approved"], rejected: ["", "Rejected"], superseded: ["", "Replaced"] };
   m.innerHTML = `<div class="head"><div><h1>Coach</h1><div class="eyebrow">Targets, priorities and notes</div></div></div>
   ${conn.clients.length ? "" : `<a class="cta" href="#settings"><span>Connect Claude to start coaching<small>Settings → Claude connector</small></span>${ico("arrow")}</a>`}
+  <div id="c-pic"></div>
   <div class="grid">
-    <section class="sec c12"><div class="sh"><h2>Waiting for you</h2>${pending.length ? `<span class="pill accent"><span class="dot"></span>${pending.length} to decide</span>` : ""}</div>
-      ${pending.length ? pending.map(p => `<div class="item" style="grid-template-columns:1fr" id="p-${esc(p.id)}">
+    <section class="sec c12"><div class="sh ${pending.length ? "cwait" : ""}"><h2>Waiting for you</h2>${pending.length ? `<span class="pill accent"><span class="dot"></span>${pending.length} to decide</span>` : ""}</div>
+      ${pending.length ? pending.map(p => `<div class="glass cpanel" id="p-${esc(p.id)}">
+        ${proposalLead(p)}
         <div class="small muted">Proposed by ${esc(p.author)} · ${esc(new Date(p.created_at).toLocaleString())} · would start ${esc(fmtLong(p.effective_from))}${p.is_formal_review ? " · formal review" : ""}</div>
         <p style="margin:6px 0 10px;white-space:pre-wrap">${esc(p.rationale)}</p>
         ${proposalTable(p)}
@@ -451,6 +461,9 @@ async function coachPage(m) {
         <td class="small">${f0(p.payload.training.kcal)} / ${f0(p.payload.rest.kcal)} kcal (training / rest)${p.status === "approved" ? ` from ${esc(fmtShort(p.effective_from))}` : ""}<div class="muted">${esc(p.rationale.slice(0, 160))}${p.rationale.length > 160 ? "…" : ""}${p.decision_note ? ` · your note: ${esc(p.decision_note)}` : ""}</div></td></tr>`).join("")}</tbody></table></div>`
       : `<p class="muted small" style="margin:0">Every proposal and your decision will be kept here.</p>`}</section>
   </div>`;
+  const pic = state.redraw = () => { const box = $("#c-pic"), url = photoUrl(pics.photos, "coach", hybridTheme.resolved()); if (!box || !url) return;
+    const img = new Image(); img.alt = ""; img.onload = () => box.replaceChildren(img); img.src = url; };
+  pic();
   m.querySelectorAll("[data-approve]").forEach(b => b.addEventListener("click", async () => {
     const id = b.dataset.approve; b.disabled = true;
     try {

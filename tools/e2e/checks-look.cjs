@@ -77,3 +77,23 @@ check("today: sun and moon button matches Settings; plus logs weight", { photos:
 });
 check("today: numbers count and settle when motion is on", { motion: true }, async ({ page, go }) => { await go("today"); await pick(page, "2026-12-22"); await until(async () => /^2,\d{3}$/.test(await num(page)), "settles"); await page.waitForTimeout(600); ok((await num(page)) === (await page.getAttribute("#t-num", "data-v")), "final value"); });
 
+const bg = (page, s) => page.locator(s).first().evaluate(e => getComputedStyle(e).backgroundColor), RGB = { light: "rgb(10, 10, 10)", dark: "rgb(255, 255, 255)" };
+check("train: today's card stands out, done cards are ticked, every view", { themes: both }, async ({ page, go, shot, theme: t }) => {
+  await go("train"); eq(await bg(page, ".tday.today .tcard"), RGB[t], "today inverted"); eq(await page.locator(".tcard.st-done").count(), 3); eq(await page.locator(".tcard.st-done").first().evaluate(e => getComputedStyle(e, "::after").content), '""', "tick");
+  await page.locator(".tcard").nth(2).click(); await page.waitForSelector(".tzones"); await shot("train-run"); await page.locator(".tcard").nth(2).click();
+  await page.locator(".tcard", { hasText: "Deadlift" }).click(); await page.waitForSelector("#tsheet .tsets >> visible=true"); await shot("train-session");
+  await page.locator("#tsheet").evaluate(e => e.scrollTo(0, e.scrollHeight)); const f = page.locator("#tsheet button", { hasText: /^Finish/ }).last(), b = await f.boundingBox(); ok(b && b.y + b.height < 844 - 20, "Finish is clear of the edge"); eq(await f.evaluate(e => { const r = e.getBoundingClientRect(), h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return e.contains(h); }), true, "nothing covers Finish"); await shot("train-finish");
+  await page.locator("#tsheet [data-tclose]").first().click();
+  await page.click('[data-tview="block"]'); await page.waitForSelector("#t-evform"); await shot("train-block"); await page.click('[data-tview="program"]'); await page.waitForSelector(".tplan"); await shot("train-program");
+});
+check("train: a dragged card is glass", async ({ page, go }) => {
+  await go("train"); const c = page.locator(".tcard", { hasText: "Deadlift" }), b = await c.boundingBox(); await page.mouse.move(b.x + 40, b.y + 20); await page.mouse.down(); await page.waitForTimeout(500); await page.mouse.move(b.x + 40, b.y + 40, { steps: 3 });
+  if (await page.locator(".tghost").count()) ok(/blur/.test(await page.locator(".tghost").evaluate(e => getComputedStyle(e).backdropFilter)), "glass"); await page.mouse.up();
+});
+check("history: leads with the latest weight as the one big number", { themes: both }, async ({ page, go, shot }) => { await go("history"); eq((await T(page, "#h-now .big")).trim(), "182.4"); ok((await T(page, "#h-now")).includes("Thu 24 Dec"), "date"); await shot("history"); });
+check("history: no weight yet shows a dash", async ({ page, go, srv }) => { srv.run("DELETE FROM weight_measurement"); await go("history"); eq((await T(page, "#h-now .big")).trim(), "—"); });
+check("coach: proposal in a glass panel over the picture; safety and numbers above Approve", { photos: true, themes: both }, async ({ page, go, shot }) => {
+  await go("coach"); await until(() => page.getAttribute("#c-pic img", "src"), "picture"); eq((await T(page, ".cpanel .big")).trim(), "2,050"); const t = await T(page, ".cpanel"); for (const x of ["Rest days", "2,150", "falling slower", "safety check", "3,000 mL"]) ok(t.includes(x), x);
+  ok(t.indexOf("safety check") < t.indexOf("Approve"), "safety before approve"); ok(/blur/.test(await page.locator(".cpanel").evaluate(e => getComputedStyle(e).backdropFilter)), "glass"); await shot("coach");
+});
+check("coach: no picture, no proposal", async ({ page, go, srv, shot }) => { srv.run("DELETE FROM proposal"); await go("coach"); eq(await page.locator("#c-pic img").count(), 0); eq(await page.locator(".cpanel").count(), 0); ok((await T(page, "#main")).includes("Nothing to decide"), "says so"); await shot("coach-none"); });

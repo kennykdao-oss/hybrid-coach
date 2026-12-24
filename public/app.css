@@ -83,7 +83,7 @@ b{font-weight:600}
 .hl{font-weight:600;white-space:nowrap}
 .hl.w{color:var(--accent)}
 .cta{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;max-width:560px;margin-top:20px;background:var(--fg);color:var(--bg);border:0;border-radius:30px;padding:12px 20px 12px 24px;min-height:60px;text-align:left;font-weight:600;text-decoration:none}
-.cta+.grid{margin-top:32px}
+.cta+.grid{margin-top:32px}.cta+#c-pic:empty{height:32px}.cta+#c-pic:has(img){margin-top:20px}
 .cta small{display:block;font-weight:400;font-size:13.5px;opacity:.8;margin-top:1px}
 .cta svg{width:20px;height:20px;flex:none}
 
@@ -339,4 +339,24 @@ body:has(.hero):not(:has(.tsheet)) .toast{bottom:auto;top:calc(env(safe-area-ins
   .hero[data-pic="none"] .tpanel{margin:6px;width:420px}
   .hero[data-pic="none"] .tround{top:6px;right:6px}
   .tkcal .big{font-size:80px}
+}
+
+/* ---------------- History and Coach ---------------- */
+.hnow{display:flex;align-items:flex-end;gap:14px}
+.hnow .big{font-size:clamp(64px,20.5vw,84px);margin-left:-4px}
+.hnow .tcap{text-align:left}
+.cpanel{border-radius:34px;padding:22px 20px 18px}
+.cpanel+.cpanel{margin-top:16px}
+.cpanel .tkcal{padding:8px 0 14px}
+.cpanel td:last-child,.cpanel th:last-child{padding-right:0}
+.cwait{margin-bottom:12px}
+#c-pic{margin:0 calc(max(20px,env(safe-area-inset-right,0px)) * -1) 0 calc(max(20px,env(safe-area-inset-left,0px)) * -1)}
+#c-pic img{display:block;width:100%;height:330px;object-fit:cover}
+#c-pic:has(img)+.grid{margin-top:24px}
+#c-pic:has(img)+.grid:has(.cpanel){margin-top:-96px;position:relative}
+#c-pic:has(img)+.grid .cwait{display:none}
+@media (min-width: 900px){
+  #c-pic{margin:0}#c-pic img{height:420px;border-radius:34px;object-position:50% 40%}
+  .cpanel{max-width:620px}
+  #c-pic:has(img)+.grid .cpanel{margin-left:28px}
 }
