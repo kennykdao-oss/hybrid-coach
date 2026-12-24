@@ -96,7 +96,7 @@ function lineChart(el, o) {
   const raw = (hi - lo) / 4, p10 = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p10, step = (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p10;
   const y = v => pt + ((hi - v) / (hi - lo)) * (H - pt - pb);
   let g = "";
-  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) g += `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="${css("--grid")}"/><text x="${pl - 6}" y="${y(v) + 3.5}" text-anchor="end">${step < 1 ? v.toFixed(1) : Math.round(v)}</text>`;
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) g += `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="${css("--line")}"/><text x="${pl - 6}" y="${y(v) + 3.5}" text-anchor="end">${step < 1 ? v.toFixed(1) : Math.round(v)}</text>`;
   (o.xt || []).forEach(([v, l]) => (g += `<text x="${x(v)}" y="${H - 6}" text-anchor="middle">${esc(l)}</text>`));
   if (o.ref != null) g += `<line x1="${pl}" x2="${W - pr}" y1="${y(o.ref)}" y2="${y(o.ref)}" stroke="${css("--good")}" stroke-dasharray="4 4"/><text x="${W - pr}" y="${y(o.ref) - 5}" text-anchor="end" style="fill:${css("--good")}">goal ${esc(o.ref)}</text>`;
   o.series.forEach(s => {

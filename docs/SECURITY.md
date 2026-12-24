@@ -18,6 +18,7 @@
 | Account takeover (Cloudflare/GitHub) | Hardware key / passkey 2FA, recovery codes offline. No API tokens with account-wide scope |
 | Push subscription abuse (server made to call arbitrary URLs) | The Worker only sends to the browsers' push services (`*.push.apple.com`, `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.notify.windows.com`, https only); any other endpoint is refused at subscribe time and again at send time. Subscribing is owner-only (`/api/notify`). Endpoints are never exported or returned by the API. The VAPID private key is encrypted with the Worker key; payloads are end-to-end encrypted to the device (RFC 8291). The service worker only opens HYBRID or claude.ai links |
 | XSS / CSRF in dashboard | Strict CSP (`default-src 'self'`). No third-party scripts. SameSite=Strict cookies. CSRF token on mutations |
+| The owner's pictures leak, or an uploaded file runs as a page | Served only to a signed-in owner (`Cache-Control: private`), never in the public repo, static files, export or connector. The type is read from the file's bytes: only JPEG and WebP are stored, 1 MB at most, and `nosniff` stays on. Location data is dropped on the phone before upload |
 
 ## Data processing disclosure
 | Where | What | Why |

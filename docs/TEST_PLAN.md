@@ -43,3 +43,10 @@ Tooling: Vitest (Workers pool) for the TS server + analytics; pytest for the imp
 - [ ] Ingest token can't read; MCP token can't approve or export.
 - [ ] Upload rejects non-CSV, oversize, and formula-injection cells (`=`, `+`, `-`, `@` prefixes neutralised on export).
 - [ ] Backup → restore into empty D1 reproduces row counts + checksums.
+
+## Browser checks (`node --no-warnings tools/e2e/look.cjs [name filter]`)
+The real Worker over an in-memory database with synthetic data, at iPhone size, about 15 seconds. Not part of `npm test` because it needs a Playwright with Chromium installed.
+- [x] `checks-keep.cjs`: nothing gets lost. Drag to another day, Move to, Undo, set logging with and without signal, exercises, runs, events, Face ID approval, review, settings.
+- [x] `checks-look.cjs`: light/dark before first paint, Today's picture and numbers follow the chosen day, tap targets of 44 px, text contrast of 4.5:1 measured on the real pixels, also over all-white and all-black pictures.
+- [ ] On an iPhone: Face ID, adding pictures, hold-to-drag, light/dark, reopening from the Home Screen.
+- `LOOK_OUT=<dir>` saves screenshots; `LOOK_PICS=<dir>` shows local pictures in them (never commit those).

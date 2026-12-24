@@ -1,4 +1,11 @@
 # Changelog
+## Unreleased · New look (D-043, D-044)
+- White or black with one orange, glass tab bar and panels, one big number per page. **Appearance** in Settings: System, Light or Dark; also a sun/moon button on Today.
+- **Today** opens with a picture matching the day's workout, calories left, protein, recovery, weight and the week. Moving a workout changes its picture. Tap the workout to log it.
+- **Pictures** in Settings: add your own for lifting, running, other workouts, rest days and Coach. Made black and white on the phone, visible only when signed in.
+- Train, History, Coach, Review and Settings restyled; every feature kept. Buttons are at least 44 px and text contrast at least 4.5:1.
+- Migration `0011_photos.sql`; API `/api/week` and `/api/photos` (owner only). No new connector tools.
+
 ## Unreleased · Training tracker (D-039)
 - New **Train** page:
   - Week calendar: hold a session and drag it to another day (or use "Move to"), with Undo. The day's training/rest macros follow the schedule.

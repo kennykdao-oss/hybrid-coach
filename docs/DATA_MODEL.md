@@ -206,3 +206,10 @@ CREATE TABLE training_exercise_change (id, block_id, slot, scope /* session|bloc
 - **Day status:** today = `provisional`. Becomes `final` at the 07:30 job when the day is complete or 48 h have passed.
 - **Backups:** nightly logical export of all tables (JSON lines + `sqlite3 .dump` via D1 export) to R2, keeping 30 dailies + 12 monthlies. Weekly Mac pull. Quarterly restore test (TEST_PLAN).
 - **Migrations:** forward-only numbered SQL files, applied by `wrangler d1 migrations apply`. Each migration is tested on a copy of the latest backup.
+
+## Pictures (migration 0011, D-044)
+```sql
+CREATE TABLE photo (slot /* lift|run|other|rest|coach */, variant /* any|dark */, mime, data_b64, version, updated_at, PRIMARY KEY (slot, variant));
+```
+- `version` is random and part of the picture's address, so a replaced picture is never shown from an old cache.
+- Not in `/api/export` and not reachable from `/mcp`.

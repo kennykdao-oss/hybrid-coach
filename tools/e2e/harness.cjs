@@ -23,12 +23,14 @@ exports.main = async () => {
   const pg = await browser.newPage(), pics = {};
   for (const [k, a, b] of [["lift/any", "#777", "#222"], ["run/any", "#ddd", "#999"], ["run/dark", "#333", "#000"], ["other/any", "#bbb", "#555"], ["rest/any", "#eee", "#ccc"], ["coach/any", "#444", "#111"]])
     pics[k] = (await pg.evaluate(([a, b]) => { const c = document.createElement("canvas"); c.width = 390; c.height = 488; const x = c.getContext("2d"), g = x.createLinearGradient(0, 0, 390, 488); g.addColorStop(0, a); g.addColorStop(1, b); x.fillStyle = g; x.fillRect(0, 0, 390, 488); return c.toDataURL("image/jpeg"); }, [a, b])).split(",")[1];
+  const flat = {}; for (const c of ["#fff", "#000"]) flat[c] = (await pg.evaluate(c => { const v = document.createElement("canvas"); v.width = 390; v.height = 844; const x = v.getContext("2d"); x.fillStyle = c; x.fillRect(0, 0, 390, 844); return v.toDataURL("image/jpeg"); }, c)).split(",")[1];
+  const seedPics = o => typeof o === "string" ? Object.fromEntries(["lift", "run", "other", "rest", "coach"].map(k => [k + "/any", flat[o]])) : pics;
   await pg.close();
   // LOOK_PICS=<dir> with lift.webp, run.webp… shows your own local pictures in the screenshots.
   if (process.env.LOOK_PICS) for (const k of Object.keys(pics)) { const f = path.join(process.env.LOOK_PICS, k.split("/")[0] + ".webp"); if (k.endsWith("/any") && fs.existsSync(f)) { pics[k] = fs.readFileSync(f).toString("base64"); delete pics[k.replace("any", "dark")]; } }
   const total = jobs.length; let bad = 0;
   const one = async (srv, { c, theme, name }) => {
-    await srv.reset({ ...c.opts.seed, ...(c.opts.photos ? { photos: pics } : {}) }); srv.hits.length = 0;
+    await srv.reset({ ...c.opts.seed, ...(c.opts.photos ? { photos: seedPics(c.opts.photos) } : {}) }); srv.hits.length = 0;
     const wide = c.opts.wide, ctx = await browser.newContext({ viewport: wide ? { width: 1280, height: 900 } : { width: 390, height: 844 }, hasTouch: !wide, isMobile: !wide, colorScheme: theme, timezoneId: "America/New_York", locale: "en-US",
       deviceScaleFactor: out ? 2 : 1, reducedMotion: c.opts.motion ? "no-preference" : "reduce", serviceWorkers: "block" });
     // Web fonts are not needed for behaviour and may be unreachable here.
