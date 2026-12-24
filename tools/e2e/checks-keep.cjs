@@ -85,8 +85,8 @@ check("train: plan around, and starting a block", async ({ page, go, srv }) => {
   await page.locator('.tevrow:has-text("Work trip") [data-tdelev]').click(); await until(async () => !(await text(page, "#tview")).includes("Work trip"), "removed");
 });
 check("train: start screen when there is no block", { seed: { block: false } }, async ({ page, go, srv }) => { await go("train"); await page.click("#t-go"); await until(() => srv.q("SELECT COUNT(*) n FROM training_block")[0].n === 1, "started"); });
-check("history: ranges and day detail", async ({ page, go }) => {
-  await go("history"); ok(await page.locator("#hchart svg").count(), "chart"); await page.click('[data-r="365"]'); await page.waitForLoadState("networkidle"); await page.click('[data-r="all"]'); await page.waitForLoadState("networkidle");
+check("history: ranges and day detail", async ({ page, go, idle }) => {
+  await go("history"); ok(await page.locator("#hchart svg").count(), "chart"); await page.click('[data-r="365"]'); await idle(); await page.click('[data-r="all"]'); await idle();
   await page.locator('[data-day="2026-12-22"]').first().click(); await page.waitForSelector("#d-close"); ok((await text(page, ".sheet")).includes("recovery"), "detail"); await page.click("#d-prev"); await until(async () => (await text(page, ".sheet")).includes("21 Dec"), "previous day"); await page.click("#d-close");
 });
 check("coach: priorities, and reject with a note", async ({ page, go, srv }) => {

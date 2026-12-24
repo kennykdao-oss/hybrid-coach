@@ -109,8 +109,8 @@ function logRow(d, isToday) {
   const wk = (d.workouts || []).map(w => `${w.sport || "workout"}${w.strain != null ? " " + f1(w.strain) : ""}`).join(", ");
   const extra = [d.protein_g != null ? `${f0(d.protein_g)} g protein` : null, d.sleep_hours != null ? `slept ${f1(d.sleep_hours)} h` : null,
     d.strain != null ? `strain ${f1(d.strain)}` : null, wk || null, d.walks ? `${d.walks} walk${d.walks > 1 ? "s" : ""}` : null, d.steps != null ? `${f0(d.steps)} steps` : null].filter(Boolean).join(" · ");
-  return `<div class="log tap" role="button" tabindex="0" data-day="${esc(d.date)}" aria-label="Open ${esc(fmtLong(d.date))}"><div><div class="dn">${dObj(d.date).getUTCDate()}</div><div class="lwd ${isToday ? "now" : ""}">${WD[dObj(d.date).getUTCDay()].toUpperCase()}</div></div>
-    <div><div class="top"><span><b style="font-weight:500">${d.weight_lb != null ? f1(d.weight_lb) : "—"}</b> ${d.weight_delta_lb != null ? `<span class="${d.weight_delta_lb <= 0 ? "down" : "up"}">${d.weight_delta_lb > 0 ? "+" : ""}${f1(d.weight_delta_lb)}</span>` : ""}</span>${d.recovery != null ? `<span class="${d.recovery < 34 ? "up" : "muted"}">REC ${f0(d.recovery)}%</span>` : ""}<span class="tag">${esc(d.day_type)}</span></div>
+  return `<div class="log tap" role="button" tabindex="0" data-day="${esc(d.date)}" aria-label="Open ${esc(fmtLong(d.date))}"><div><div class="dn">${dObj(d.date).getUTCDate()}</div><div class="lwd ${isToday ? "now" : ""}">${WD[dObj(d.date).getUTCDay()]}</div></div>
+    <div><div class="top"><span><b style="font-weight:500">${d.weight_lb != null ? f1(d.weight_lb) : "—"}</b> ${d.weight_delta_lb != null ? `<span class="${d.weight_delta_lb <= 0 ? "down" : "up"}">${d.weight_delta_lb > 0 ? "+" : ""}${f1(d.weight_delta_lb)}</span>` : ""}</span>${d.recovery != null ? `<span class="${d.recovery < 34 ? "up" : "muted"}">${f0(d.recovery)}% recovered</span>` : ""}<span class="tag">${esc(d.day_type)}</span></div>
     <div class="lbar">${k != null ? `<span class="${open ? "dash" : ""}" style="width:${Math.min(100, (k / sc) * 100)}%"></span>` : ""}${tk ? `<i style="left:${(tk / sc) * 100}%"></i>` : ""}</div>
     <div class="cap">${esc(cap)}${extra ? " · " + esc(extra) : ""}</div></div></div>`;
 }
@@ -152,7 +152,7 @@ document.addEventListener("click", e => { const t = e.target.closest?.("[data-da
 document.addEventListener("keydown", e => { const t = e.target.closest?.("[data-day]"); if (t && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); daySheet(t.dataset.day); } });
 
 // ---------------- screens: auth ----------------
-function gate(inner) { $("#root").innerHTML = `<div class="gate"><div class="box"><div class="wm">HYBR<i>I</i>D</div>${inner}</div></div>`; }
+function gate(inner) { $("#root").innerHTML = `<div class="gate"><div class="box"><div class="wm">HYBRID</div>${inner}</div></div>`; }
 function loginScreen(hasPasskeys) {
   gate(hasPasskeys
     ? `<p class="muted">Nutrition. Recovery. Performance.</p><button class="btn primary" id="go" style="min-height:52px">${ico("face")}Sign in with Face ID</button><p class="err" id="err" hidden></p>`
@@ -180,7 +180,7 @@ let state = { route: "today", home: null };
 function shell() {
   const badge = k => (k === "review" && state.home?.open_issues ? `<span class="badge">${state.home.open_issues}</span>` : "");
   const links = cls => ROUTES.map(([k, l]) => `<a href="#${k}" ${state.route === k ? 'aria-current="page"' : ""}>${ico(k)}<span>${l}</span>${badge(k)}</a>`).join("");
-  $("#root").innerHTML = `<div class="shell"><nav class="side" aria-label="Main"><div class="wm">HYBR<i>I</i>D</div>${links()}</nav><main id="main"></main></div>
+  $("#root").innerHTML = `<div class="shell"><nav class="side" aria-label="Main"><div class="wm">HYBRID</div>${links()}</nav><main id="main"></main></div>
     <nav class="tabs" aria-label="Main">${links()}</nav><button class="fab" id="fab" aria-label="Log weight">${ico("plus")}Weight</button>`;
   $("#fab").addEventListener("click", weightSheet);
 }
@@ -227,7 +227,7 @@ async function today(m) {
     ? `<a class="cta" href="#review"><span>Review ${h.open_issues} imported item${h.open_issues > 1 ? "s" : ""}<small>Typos, partial days and conflicts from your history</small></span>${ico("arrow")}</a>`
     : `<button class="cta" id="cta-w"><span>Log today's weight<small>Fasted, after the bathroom, before food</small></span>${ico("arrow")}</button>`;
   m.innerHTML = `
-  <div class="head"><div><div class="eyebrow">${esc(fmtLong(h.today).toUpperCase())} · ${esc(h.phase ? h.phase.label || h.phase.kind : "NO PHASE SET")}</div><h1>Today</h1></div>
+  <div class="head"><div><h1>Today</h1><div class="eyebrow">${esc(fmtLong(h.today))} · ${esc(h.phase ? h.phase.label || h.phase.kind : "No phase set")}</div></div>
     <div class="row">${h.goal_lb ? `<span class="pill accent"><span class="dot"></span>Goal ${f1(h.goal_lb)} lb</span>` : ""}</div></div>
   <div class="grid">
     <section class="c8"><p class="note">${buildNote(h)}</p>${cta}</section>
@@ -257,7 +257,7 @@ async function today(m) {
 async function historyPage(m) {
   const t = localToday(), range = state.histRange || "90";
   const from = range === "all" ? "2022-07-01" : addDays(t, -(+range) + 1);
-  m.innerHTML = `<div class="head"><div><div class="eyebrow">WEIGHT & FOOD LOG</div><h1>History</h1></div>
+  m.innerHTML = `<div class="head"><div><h1>History</h1><div class="eyebrow">Weight and food</div></div>
     <div class="row">${[["90", "90 days"], ["365", "1 year"], ["all", "Everything"]].map(([k, l]) => `<button class="btn sm ${k === range ? "dark" : ""}" data-r="${k}">${l}</button>`).join("")}</div></div>
     <div class="grid"><section class="sec c12"><div class="sh"><h2>Weight</h2><span class="small muted">dots = weigh-ins · line = 7-day average</span></div><div class="chart" id="hchart"><p class="muted small">Loading…</p></div></section>
     <section class="sec c12"><div class="sh"><h2>Last 30 days</h2></div><div id="hlog"><p class="muted small">Loading…</p></div></section></div>`;
@@ -284,7 +284,7 @@ const ISSUE_TEXT = { typo_suspected: "Looks like a typo", partial_day: "Partly l
   out_of_range: "Outside a believable range", unit_inferred: "Unit assumed", text_in_numeric: "Text where a number belongs" };
 async function review(m) {
   const { issues } = await call("/api/issues");
-  m.innerHTML = `<div class="head"><div><div class="eyebrow">IMPORTED HISTORY</div><h1>Review</h1></div></div>
+  m.innerHTML = `<div class="head"><div><h1>Review</h1><div class="eyebrow">Imported history</div></div></div>
     <p class="muted" style="max-width:60ch;margin-top:-6px">Nothing here changed your data automatically. Pick what's right; every choice is kept in the audit log.</p>
     <section class="sec"><div class="sh"><h2>${issues.length} to review</h2>${issues.length ? `<button class="btn sm" id="dismiss-all">Mark all as reviewed</button>` : ""}</div>
     ${issues.length ? `<div class="tablewrap"><table class="t"><tbody>${issues.map(i => `<tr id="i-${esc(i.id)}">
@@ -306,7 +306,7 @@ async function review(m) {
 // ---------------- Settings ----------------
 async function settings(m) {
   const [{ passkeys }, goal] = await Promise.all([call("/api/auth/passkeys"), call("/api/goal")]);
-  m.innerHTML = `<div class="head"><div><div class="eyebrow">ACCOUNT & DATA</div><h1>Settings</h1></div></div>
+  m.innerHTML = `<div class="head"><div><h1>Settings</h1><div class="eyebrow">Account and data</div></div></div>
   <div class="grid">
     <section class="sec c12"><div class="sh"><h2>Appearance</h2></div><div class="seg wide" role="group" aria-label="Appearance">${[["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<button data-theme-set="${k}" aria-pressed="${hybridTheme.get() === k}">${l}</button>`).join("")}</div></section>
     <section class="sec c12" id="phase"><div class="sh"><h2>Phase &amp; targets</h2><span id="ph-pill"></span></div><div id="ph-body"><p class="muted small">Loading…</p></div></section>
@@ -410,7 +410,7 @@ async function coachPage(m) {
   const [{ proposals }, coach, conn] = await Promise.all([call("/api/proposals"), call("/api/coach"), call("/api/connector")]);
   const pending = proposals.filter(p => p.status === "pending"), decided = proposals.filter(p => p.status !== "pending");
   const PILL = { approved: ["good", "Approved"], rejected: ["", "Rejected"], superseded: ["", "Replaced"] };
-  m.innerHTML = `<div class="head"><div><div class="eyebrow">YOUR COACH</div><h1>Coach</h1></div></div>
+  m.innerHTML = `<div class="head"><div><h1>Coach</h1><div class="eyebrow">Targets, priorities and notes</div></div></div>
   ${conn.clients.length ? "" : `<a class="cta" href="#settings"><span>Connect Claude to start coaching<small>Settings → Claude connector</small></span>${ico("arrow")}</a>`}
   <div class="grid">
     <section class="sec c12"><div class="sh"><h2>Waiting for you</h2>${pending.length ? `<span class="pill accent"><span class="dot"></span>${pending.length} to decide</span>` : ""}</div>
@@ -642,7 +642,7 @@ async function trainPage(m) {
   if (!B) return trainStart(m, cur);
   if (tr.week == null || tr.week > B.weeks.length) tr.week = B.today?.week ?? 1;
   const W = B.weeks[tr.week - 1];
-  m.innerHTML = `<div class="head"><div><div class="eyebrow">${esc(B.name.toUpperCase())} · ${esc(fmtShort(B.start_date))} – ${esc(fmtShort(B.end_date))}</div><h1>Training</h1></div>
+  m.innerHTML = `<div class="head"><div><h1>Training</h1><div class="eyebrow">${esc(B.name)} · ${esc(fmtShort(B.start_date))} – ${esc(fmtShort(B.end_date))}</div></div>
     <div class="row"><div class="seg" role="group" aria-label="Units">${["lb", "kg"].map(u => `<button data-unit="${u}" aria-pressed="${cur.unit === u}">${u}</button>`).join("")}</div></div></div>
     <div class="seg wide" role="group" aria-label="Training views">${[["week", "Week"], ["block", "Block"], ["program", "Program"]].map(([k, l]) => `<button data-tview="${k}" aria-pressed="${tr.view === k}">${l}</button>`).join("")}</div>
     <div id="tview"></div>`;
@@ -660,7 +660,7 @@ async function trainPage(m) {
       <span><b class="mono">${wk.stats.miles != null ? f1(wk.stats.miles) : "–"}</b> / ${f1(wk.stats.planned_miles)} mi</span>
       <label class="switch"><input type="checkbox" id="t-f45" ${wk.conditioning === "f45" ? "checked" : ""}>F45 this week</label></div>
     ${notes}<div class="tdays">${wk.days.map((d, i) => `<div class="tday${d.date === cur.today ? " today" : ""}" data-tdate="${esc(d.date)}">
-      <div class="tdn">${TDOW[i]}<span class="mono">${mdy(d.date)}</span>${d.date === cur.today ? `<span class="tdt now">today</span>` : ""}<span class="tdt" title="${esc(d.day_type)}-day macros">${esc(d.day_type)} day</span>
+      <div class="tdn">${TDOW[i]}<span class="mono">${mdy(d.date)}</span>${d.date === cur.today ? `<span class="tdt now">today</span>` : ""}<span class="tdt" title="${esc(d.day_type)}-day macros">${esc(d.day_type)}</span>
         ${d.events.map(e => `<span class="tev ${esc(e.kind)}">${esc(e.title)}</span>`).join("")}</div>
       <div class="tstack">${d.sessions.length ? d.sessions.map(s => tCard(s)).join("") : `<div class="tempty">Rest</div>`}</div></div>`).join("")}</div>
     <p class="small muted">Hold a session to drag it to another day. Tap to open it.</p>`;
@@ -697,7 +697,7 @@ function tMoveSelect(d) {
   return `<select class="btn sm" data-tmove="${esc(d.id)}" aria-label="Move to day">${TDOW.map((x, i) => { const iso = addDays(mon, i); return `<option value="${iso}" ${iso === d.date ? "selected" : ""}>${iso === d.date ? x : "Move to " + x}</option>`; }).join("")}</select>`;
 }
 async function trainStart(m, cur) {
-  m.innerHTML = `<div class="head"><div><div class="eyebrow">POWERBUILD + HYBRID</div><h1>Training</h1></div></div>
+  m.innerHTML = `<div class="head"><div><h1>Training</h1><div class="eyebrow">Powerbuild and hybrid</div></div></div>
     <section class="sec"><div class="sh"><h2>Start your first block</h2></div>
       <p class="muted" style="max-width:62ch">Four weeks that build to a peak, then a deload at 60% of your best top sets. Your log starts empty: week 1 is for finding your weights. You can move any session to another day, and change accessories as you go.</p>
       <div class="row"><div class="field"><label for="t-start">First Monday</label><input class="inp" type="date" id="t-start" value="${esc(cur.next_monday)}"></div>

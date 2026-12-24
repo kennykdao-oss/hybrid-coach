@@ -83,7 +83,7 @@ async function checkAuthRequest(env: OAuthEnv, q: Record<string, unknown>): Prom
 const esc = (s: string) => s.replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]!));
 function page(body: string) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>HYBRID · Connect Claude</title><script src="/theme.js"></script><link rel="stylesheet" href="/app.css"></head><body><div class="gate"><div class="box"><div class="wm">HYBR<i>I</i>D</div>${body}</div></div>
+<title>HYBRID · Connect Claude</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..600&display=swap"><script src="/theme.js"></script><link rel="stylesheet" href="/app.css"></head><body><div class="gate"><div class="box"><div class="wm">HYBRID</div>${body}</div></div>
 <script type="module" src="/oauth.js"></script></body></html>`;
 }
 oauth.get("/oauth/authorize", async c => {

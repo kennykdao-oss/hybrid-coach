@@ -30,9 +30,11 @@ exports.main = async () => {
     const page = await ctx.newPage(); await page.clock.setFixedTime(new Date(NOW)); page.setDefaultTimeout(5000);
     const errors = []; page.on("pageerror", e => errors.push("uncaught " + e.message));
     page.on("console", m => { const t = m.text() + " " + (m.location().url || ""); if (m.type() === "error" && !(c.opts.allow && c.opts.allow.test(t))) errors.push(t); });
-    const go = async hash => { if (page.url().startsWith(srv.url)) await page.evaluate(h => { location.hash = h; }, hash); else await page.goto(srv.url + "/#" + hash); await page.waitForFunction(h => document.querySelector(`a[href="#${h}"][aria-current=page]`), hash); await page.waitForLoadState("networkidle"); };
+    let open = 0, quiet = performance.now(); page.on("request", () => { open++; }); for (const e of ["requestfinished", "requestfailed"]) page.on(e, () => { open--; quiet = performance.now(); });
+    const idle = () => exports.until(() => open <= 0 && performance.now() - quiet > 90, "page to settle", 6000);
+    const go = async hash => { if (page.url().startsWith(srv.url)) await page.evaluate(h => { location.hash = h; }, hash); else await page.goto(srv.url + "/#" + hash); await page.waitForFunction(h => document.querySelector(`a[href="#${h}"][aria-current=page]`), hash); await idle(); };
     const shot = async (f, o) => { if (out) await page.screenshot({ path: path.join(out, `${f}-${theme}.png`), ...o }); };
-    try { await c.fn({ page, ctx, srv, go, shot, theme }); if (errors.length) throw new Error("console: " + errors.slice(0, 3).join(" | ")); if (process.env.LOOK_VERBOSE) console.log("ok   " + name); }
+    try { await c.fn({ page, ctx, srv, go, idle, shot, theme }); if (errors.length) throw new Error("console: " + errors.slice(0, 3).join(" | ")); if (process.env.LOOK_VERBOSE) console.log("ok   " + name); }
     catch (e) { bad++; console.log("FAIL " + name + "\n     " + String(e.message).split("\n").slice(0, 5).join("\n     ")); if (out) await page.screenshot({ path: path.join(out, `FAIL-${bad}.png`) }).catch(() => {}); }
     await ctx.close();
   };
