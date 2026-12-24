@@ -47,3 +47,33 @@ check("photos: added in Settings, black and white, small enough; failure keeps t
   await page.unroute("**/api/photos/lift/any"); await page.setInputFiles('[data-photo="run/any"] input', { name: "x.txt", mimeType: "text/plain", buffer: Buffer.from("hello") }); await until(async () => (await page.locator("#toast").innerText()).includes("open that picture"), "not a picture");
   eq(await small(page), [], "too small"); await page.click('[data-photo-del="lift/any"]'); await until(() => srv.q("SELECT COUNT(*) n FROM photo")[0].n === 0, "removed");
 });
+const T = (page, s) => page.locator(s).innerText(), num = page => T(page, "#t-num"), src = page => page.getAttribute("#t-pic img", "src");
+const pick = async (page, d) => { await page.click(`[data-tday="${d}"]`); await until(async () => (await page.getAttribute(`[data-tday="${d}"]`, "aria-pressed")) === "true", d); };
+check("today: title, calories and picture follow the chosen day", { photos: true, themes: both }, async ({ page, go, theme: t, shot }) => {
+  await go("today"); await until(() => src(page), "picture"); await shot("today-lift"); const b = await page.locator("#t-pic img").boundingBox(); eq([b.x, b.y, b.width], [0, 0, 390], "picture reaches the edges"); eq([await T(page, "#t-title"), await num(page), await T(page, "#t-cap")], ["Lower B, Deadlift", "850", "kcal left"]); ok((await src(page)).startsWith("/api/photos/lift/any"), "lift");
+  for (const x of ["112", "66%", "182.4"]) ok((await T(page, "#t-panel")).includes(x), x);
+  await pick(page, "2026-12-27"); await until(async () => (await src(page)).startsWith(`/api/photos/run/${t === "dark" ? "dark" : "any"}`), "run picture"); eq([await T(page, "#t-title"), await num(page), await T(page, "#t-cap")], ["Long Easy Run", "2,300", "kcal target"]); await shot("today-run");
+  await pick(page, "2026-12-22"); await until(async () => (await src(page)).startsWith("/api/photos/lift"), "lift again"); eq(await T(page, "#t-cap"), "kcal eaten"); eq(await small(page), [], "too small");
+});
+check("today: the title opens the workout; Move to works from there", { photos: true }, async ({ page, go, srv, idle }) => {
+  const lb = srv.q("SELECT id FROM training_session WHERE week=2 AND slot='LB'")[0].id, lr = srv.q("SELECT id FROM training_session WHERE week=2 AND slot='LR'")[0].id;
+  await go("today"); await page.click("#t-open"); await page.waitForSelector("#tsheet"); ok((await T(page, "#tsheet h2")).includes("Deadlift"), "deadlift session");
+  await page.selectOption("#tsheet [data-tmove]", "2026-12-26"); await until(() => srv.q("SELECT scheduled_date d FROM training_session WHERE id=?", lb)[0].d === "2026-12-26", "moved"); await until(async () => (await T(page, "#toast")).includes("Moved"), "toast");
+  await page.locator("#tsheet [data-tclose]").first().click(); await until(async () => (await T(page, "#t-title")) === "Rest day", "now rest"); await until(async () => (await src(page)).startsWith("/api/photos/rest"), "rest picture"); eq(await num(page), "700", "rest target 2,150");
+  await pick(page, "2026-12-27"); await page.click("#t-open"); await page.waitForSelector(`.tcard[data-sid="${lr}"][aria-expanded="true"] #t-mi`);
+});
+check("today: moving in Train shows on Today", { photos: true }, async ({ page, go, srv }) => {
+  await go("train"); await page.locator(".tcard", { hasText: "Deadlift" }).click(); await page.selectOption("#tsheet [data-tmove]", "2026-12-25"); await until(async () => (await T(page, "#toast")).includes("Moved"), "moved"); await page.locator("#tsheet [data-tclose]").first().click(); await go("today");
+  await until(async () => (await T(page, "#t-title")) === "Rest day", "rest"); await pick(page, "2026-12-25"); eq(await T(page, "#t-title"), "Lower B, Deadlift and Upper B, Incline + Back");
+});
+check("today: no calorie target", { seed: { targets: false } }, async ({ page, go }) => { await go("today"); eq([await num(page), await T(page, "#t-cap"), await T(page, "#t-sub")], ["1,450", "kcal eaten", "No target set"]); ok(!/kcal left|kcal over/.test(await T(page, "#t-panel")), "no left/over"); });
+check("today: no pictures, no block, no food", { seed: { block: false, food: false, targets: false } }, async ({ page, go, shot }) => { await go("today"); eq(await page.locator("#main img").count(), 0); eq([await T(page, "#t-title"), await num(page), await T(page, "#t-cap")], ["Rest day", "—", "No food logged"]); await shot("today-empty"); });
+check("today: a picture that fails to load leaves no broken image", { photos: true, themes: both, allow: /404|Failed to load/ }, async ({ page, go, shot }) => {
+  await page.route("**/api/photos/*/*", r => r.fulfill({ status: 404, json: {} })); await go("today"); await page.waitForTimeout(150); eq(await page.locator("#main img").count(), 0); eq(await num(page), "850"); ok(await page.locator("#t-panel").isVisible(), "panel"); await shot("today-plain");
+});
+check("today: sun and moon button matches Settings; plus logs weight", { photos: true }, async ({ page, go }) => {
+  await go("today"); ok(!(await page.locator("#fab").isVisible()), "one weight button"); await page.click("#t-theme"); eq(await theme(page), "dark"); await go("settings"); eq(await page.getAttribute('[data-theme-set="dark"]', "aria-pressed"), "true");
+  await go("today"); await page.click("#t-weight"); await page.waitForSelector("#wv"); await page.click("#wc"); await page.click('[data-tstat="recovery"]'); await page.waitForSelector("#d-close");
+});
+check("today: numbers count and settle when motion is on", { motion: true }, async ({ page, go }) => { await go("today"); await pick(page, "2026-12-22"); await until(async () => /^2,\d{3}$/.test(await num(page)), "settles"); await page.waitForTimeout(600); ok((await num(page)) === (await page.getAttribute("#t-num", "data-v")), "final value"); });
+

@@ -2,6 +2,7 @@
 // Every server string is escaped before it touches the DOM.
 
 import { photosCard, photoUrl } from "/photos.js";
+import { hero, heroHtml } from "/today.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -183,7 +184,7 @@ function shell() {
   const badge = k => (k === "review" && state.home?.open_issues ? `<span class="badge">${state.home.open_issues}</span>` : "");
   const links = cls => ROUTES.map(([k, l]) => `<a href="#${k}" ${state.route === k ? 'aria-current="page"' : ""}>${ico(k)}<span>${l}</span>${badge(k)}</a>`).join("");
   $("#root").innerHTML = `<div class="shell"><nav class="side" aria-label="Main"><div class="wm">HYBRID</div>${links()}</nav><main id="main"></main></div>
-    <nav class="tabs" aria-label="Main">${links()}</nav><button class="fab" id="fab" aria-label="Log weight">${ico("plus")}Weight</button>`;
+    <nav class="tabs" aria-label="Main">${links()}</nav><button class="fab" id="fab" aria-label="Log weight" ${state.route === "today" ? "hidden" : ""}>${ico("plus")}Weight</button>`;
   $("#fab").addEventListener("click", weightSheet);
 }
 async function route() {
@@ -223,16 +224,17 @@ function buildNote(h) {
   return s.join(" ");
 }
 async function today(m) {
-  const h = await call("/api/home"); state.home = h; shell(); m = $("#main");
+  const [h, week, pics] = await Promise.all([call("/api/home"), call("/api/week"), call("/api/photos").catch(() => ({ photos: [] }))]);
+  if (state.route !== "today") return;
+  state.home = h; shell(); m = $("#main");
   const W = h.weight, tw = h.this_week, enough = tw.coverage.counted >= 3, need = "needs 3+ fully logged days";
   const cta = h.open_issues
     ? `<a class="cta" href="#review"><span>Review ${h.open_issues} imported item${h.open_issues > 1 ? "s" : ""}<small>Typos, partial days and conflicts from your history</small></span>${ico("arrow")}</a>`
     : `<button class="cta" id="cta-w"><span>Log today's weight<small>Fasted, after the bathroom, before food</small></span>${ico("arrow")}</button>`;
-  m.innerHTML = `
-  <div class="head"><div><h1>Today</h1><div class="eyebrow">${esc(fmtLong(h.today))} · ${esc(h.phase ? h.phase.label || h.phase.kind : "No phase set")}</div></div>
-    <div class="row">${h.goal_lb ? `<span class="pill accent"><span class="dot"></span>Goal ${f1(h.goal_lb)} lb</span>` : ""}</div></div>
+  m.innerHTML = `${heroHtml()}
   <div class="grid">
-    <section class="c8"><p class="note">${buildNote(h)}</p>${cta}</section>
+    <section class="c8"><div class="sh"><h2>${esc(fmtLong(h.today))}, ${esc(h.phase ? (h.phase.label || h.phase.kind) : "no phase set")}</h2>${h.goal_lb ? `<span class="pill">Goal ${f1(h.goal_lb)} lb</span>` : ""}</div>
+      <p class="note">${buildNote(h)}</p>${cta}${pics.photos.length ? "" : `<p class="small muted" style="margin:16px 0 0"><a href="#settings">Add your pictures in Settings</a> to see them here.</p>`}</section>
     <section class="sec c4"><div class="sh"><h2>Calibration checklist</h2></div>
       ${["Weigh in every morning, fasted", "Log every meal in Cronometer, weekends too. Estimates are fine", "Book a physician / sports-dietitian check (bloodwork)"].map((t, i) => `<div class="item"><span class="n">${i + 1}</span><span>${esc(t)}</span></div>`).join("")}
     </section>
@@ -249,10 +251,20 @@ async function today(m) {
     <section class="sec c4"><div class="sh"><h2>Logbook</h2><a class="btn sm ghost" href="#history">All days</a></div>${h.logbook.map((d, i) => logRow(d, i === 0)).join("")}</section>
   </div>`;
   $("#cta-w")?.addEventListener("click", weightSheet);
-  state.redraw = () => { const el = $("#wchart"); if (!el) return; const pts = W.spark.map((v, i) => [i, v]);
+  const redrawHero = hero({ week, photos: pics.photos, keep: state.day, onDay: d => (state.day = d), openDay: daySheet, logWeight: weightSheet, openWorkout });
+  state.redraw = () => { const el = $("#wchart"); if (!el) return; redrawHero(); const pts = W.spark.map((v, i) => [i, v]);
     lineChart(el, { h: 190, x0: 0, x1: pts.length - 1, aria: "Weight trend, last 4 weeks", series: [{ pts, color: css("--accent") }],
       xt: [[0, fmtShort(addDays(h.today, -27))], [pts.length - 1, "Today"]] }); };
   state.redraw();
+}
+
+/** From Today: a lift opens its log; runs, classes and double days open in Train. */
+async function openWorkout(sessions) {
+  const s = sessions[0];
+  if (sessions.length === 1 && s.kind === "lift") return sessionSheet(s.id);
+  tr.view = "week"; tr.week = null; tr.open = null;
+  if (sessions.length === 1) { try { tr.run[s.id] = await call(`/api/training/sessions/${encodeURIComponent(s.id)}`); tr.open = s.id; } catch (e) { toast(e.message); } }
+  tr.show = s.id; location.hash = "train";
 }
 
 // ---------------- History ----------------
@@ -670,6 +682,7 @@ async function trainPage(m) {
   v.querySelectorAll("[data-tweek]").forEach(b => b.addEventListener("click", () => { tr.week = +b.dataset.tweek; tr.open = null; route(); }));
   $("#t-f45").addEventListener("change", async e => { try { await call(`/api/training/blocks/${encodeURIComponent(B.id)}/weeks/${tr.week}`, { method: "PUT", body: { conditioning: e.target.checked ? "f45" : "own" } }); route(); } catch (er) { toast(er.message); } });
   if (tr.open && tr.run[tr.open]) { const el = v.querySelector(`[data-sid="${CSS.escape(tr.open)}"] .tbody`); if (el) el.innerHTML = runBody(tr.run[tr.open]); }
+  if (tr.show) { v.querySelector(`[data-sid="${CSS.escape(tr.show)}"]`)?.scrollIntoView({ block: "center" }); tr.show = null; }
 }
 function tCard(s) {
   let sub = "";
@@ -768,9 +781,12 @@ async function patchSession(id, body, msg, undoBody) {
   catch (e) { toast(e.message); return false; }
 }
 async function moveSession(id, date) {
-  const card = tr.wk?.days.flatMap(d => d.sessions).find(s => s.id === id), from = card?.date;
+  // A session opened from Today isn't in a loaded week.
+  const card = (state.route === "train" && tr.wk?.days.flatMap(d => d.sessions).find(s => s.id === id)) || (tr.sess?.id === id ? tr.sess : null), from = card?.date;
   if (!from || from === date) return;
   if (await patchSession(id, { scheduled_date: date })) {
+    const back = async () => { await patchSession(id, { scheduled_date: from }); if ($("#tsheet") && tr.sess?.id === id) sessionSheet(id, true); else route(); };
+    if (state.route !== "train") return toast(`Moved ${card.title} to ${fmtLong(date)}.`, back);
     await route();
     const day = tr.wk.days.find(d => d.date === date), others = day?.sessions.filter(s => s.id !== id).map(s => s.title) || [];
     const lower = tr.wk.days.flatMap(d => d.sessions).filter(s => s.main && /Squat|Deadlift/.test(s.main.name)).map(s => s.date).sort();
@@ -778,7 +794,7 @@ async function moveSession(id, date) {
     if (lower.length === 2 && daysBetween(lower[0], lower[1]) <= 1 && /Squat|Deadlift/.test(card.main?.name || "")) msg += " Squat and deadlift days are now back-to-back.";
     else if (others.length) msg += ` Shares the day with ${others.join(", ")}.`;
     else msg += ` ${TDOW[(dObj(date).getUTCDay() + 6) % 7]} now uses training-day macros.`;
-    toast(msg, async () => { await patchSession(id, { scheduled_date: from }); route(); });
+    toast(msg, back);
   }
 }
 document.addEventListener("change", async e => {

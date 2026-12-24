@@ -1,0 +1,57 @@
+// The top of Today (D-043): the day's picture with one glass panel. Numbers and wording come from /api/week; this file only shows them.
+import { photoUrl } from "/photos.js";
+
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const f0 = n => (n == null ? "—" : Math.round(n).toLocaleString("en-US"));
+const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const svg = p => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const MOON = svg('<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>'), SUN = svg('<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>');
+
+export const heroHtml = () => `<section class="hero" id="t-hero"><div id="t-pic"></div><button class="glass tround" id="t-theme"></button><div class="glass tpanel" id="t-panel"></div></section>`;
+
+/** Fills the hero. Returns redraw(), called when the theme changes. `keep` is the day chosen earlier in this visit. */
+export function hero({ week, photos, keep, onDay, openDay, openWorkout, logWeight }) {
+  let day = week.days.find(d => d.date === keep) || week.days.find(d => d.date === week.today), shown = null, raf = 0, wanted = null;
+  const panel = $("#t-panel");
+  panel.innerHTML = `<div class="tstrip" role="group" aria-label="Day">${week.days.map((d, i) => `<button data-tday="${d.date}" aria-label="${DOW[i]} ${+d.date.slice(8)}${d.when === "today" ? ", today" : ""}"><span>${DOW[i][0]}</span>${+d.date.slice(8)}</button>`).join("")}</div>
+    <div id="t-head"></div>
+    <div class="tkcal"><div class="big" id="t-num"></div><div class="tcap"><b id="t-cap"></b><span id="t-sub"></span></div></div>
+    <div class="tprog"><i id="t-bar"></i></div>
+    <div class="tstats"><button data-tstat="protein"></button><button data-tstat="recovery"></button><button data-tstat="weight"></button>
+      <button class="tplus" id="t-weight" aria-label="Log weight">${svg('<path d="M12 5v14M5 12h14"/>')}</button></div>`;
+
+  const picture = () => {
+    const box = $("#t-pic"); if (!box) return;
+    const slot = day.picture, url = photoUrl(photos, slot, hybridTheme.resolved()); wanted = url;
+    const place = img => { if (wanted !== url || !box.isConnected) return; box.replaceChildren(...(img ? [img] : [])); $("#t-hero").dataset.pic = img ? slot : "none"; };
+    if (!url) return place(null);
+    if (box.querySelector("img")?.getAttribute("src") === url) return;
+    const img = new Image(); img.alt = ""; img.onload = () => place(img); img.onerror = () => place(null); img.src = url;
+  };
+  const number = v => {
+    const el = $("#t-num"), from = shown; shown = v; cancelAnimationFrame(raf); el.dataset.v = f0(v);
+    if (v == null || from == null || from === v || matchMedia("(prefers-reduced-motion: reduce)").matches) { el.textContent = f0(v); return; }
+    const t0 = performance.now(), step = t => { const k = Math.min(1, Math.max(0, (t - t0) / 450)); el.textContent = f0(from + (v - from) * (1 - (1 - k) ** 3)); if (k < 1) raf = requestAnimationFrame(step); };
+    raf = requestAnimationFrame(step);
+  };
+  const show = () => {
+    panel.querySelectorAll("[data-tday]").forEach(b => b.setAttribute("aria-pressed", b.dataset.tday === day.date));
+    const open = day.sessions.filter(s => s.status !== "skipped"), act = !open.length ? "" : open.length > 1 ? "See both" : open[0].kind === "lift" && open[0].status !== "done" ? "Log" : "Open";
+    $("#t-head").innerHTML = act ? `<button class="ttitle" id="t-open"><h1 id="t-title">${esc(day.title)}</h1><span>${act}${svg('<path d="M9 6l6 6-6 6"/>')}</span></button>` : `<div class="ttitle"><h1 id="t-title">${esc(day.title)}</h1></div>`;
+    $("#t-open")?.addEventListener("click", () => openWorkout(open));
+    const k = day.kcal; number(k.value); $("#t-cap").textContent = k.caption; $("#t-sub").textContent = k.sub; $("#t-bar").style.width = `${k.pct ?? 0}%`;
+    const stat = (key, v, label) => { const b = panel.querySelector(`[data-tstat="${key}"]`); b.innerHTML = `<b>${v}</b><span>${label}</span>`; b.disabled = day.when === "future"; };
+    stat("protein", f0(day.when === "future" ? day.protein_target_g : day.protein_g), day.when === "future" ? "protein goal" : "g protein");
+    stat("recovery", day.recovery == null ? "—" : `${f0(day.recovery)}%`, "recovery");
+    stat("weight", day.weight_lb == null ? "—" : day.weight_lb.toFixed(1), "lb");
+    picture();
+  };
+  const redraw = () => { const dark = hybridTheme.resolved() === "dark", b = $("#t-theme"); if (!b) return; b.innerHTML = dark ? SUN : MOON; b.setAttribute("aria-label", dark ? "Switch to light" : "Switch to dark"); picture(); };
+  panel.querySelectorAll("[data-tday]").forEach(b => b.addEventListener("click", () => { day = week.days.find(d => d.date === b.dataset.tday); onDay(day.date); show(); }));
+  panel.querySelectorAll("[data-tstat]").forEach(b => b.addEventListener("click", () => openDay(day.date)));
+  $("#t-weight").addEventListener("click", logWeight);
+  $("#t-theme").addEventListener("click", () => hybridTheme.set(hybridTheme.resolved() === "dark" ? "light" : "dark"));
+  show(); redraw();
+  return redraw;
+}

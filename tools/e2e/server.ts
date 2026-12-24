@@ -17,7 +17,8 @@ class FixedDate extends RealDate {
 
 const TOKEN = "e2e-session-token-".padEnd(43, "x");
 const KG = 0.45359237;
-export type SeedOpts = { targets?: boolean; block?: boolean; food?: boolean };
+/** Plain gray test pictures (1x1 JPEG would be enough, but a real size shows layout). Never a real photo. */
+export type SeedOpts = { photos?: Record<string, string>; targets?: boolean; block?: boolean; food?: boolean };
 
 export async function start(port = 0) {
   (globalThis as any).Date = FixedDate;
@@ -67,6 +68,7 @@ export async function start(port = 0) {
     }
     if (o.targets !== false) await createProposal(env, { training: { protein_g: 170, carbs_g: 252, fat_g: 68, fiber_g: 30 }, rest: { protein_g: 170, carbs_g: 185, fat_g: 70, fiber_g: 30 },
       rationale: "Weight is falling slower than planned. Training days stay where they are; rest days come down a little.", is_formal_review: false } as any, { clientId: "seed", clientName: "Claude" }).then(r => { if (!r.stored) throw new Error("seed proposal refused: " + JSON.stringify(r.safety)); });
+    for (const [k, b64] of Object.entries(o.photos ?? {})) run("INSERT INTO photo VALUES (?, ?, ?, ?, ?, 'n')", ...k.split("/"), b64.startsWith("UklG") ? "image/webp" : "image/jpeg", b64, "v-" + k.replace("/", "-"));
     run("INSERT INTO action_item (id, text, status, author, created_at, updated_at) VALUES ('a1','Log both weekend days','open','hybrid_ai',?,?),('a2','Add fruit at lunch for fiber','done','hybrid_ai',?,?)", n, n, n, n);
     run("INSERT INTO coaching_note (id, author, body, created_at) VALUES ('n1','hybrid_ai','Good week. Protein was on target six days out of seven.', ?)", "2026-12-20T16:00:00Z");
     run("INSERT INTO import_issue (id, source_id, source_ref, local_date, field, raw_value, issue, proposed_value, created_at) VALUES ('i1','workbook','C10','2026-01-04','protein_g','1700','typo_suspected','170',?),('i2','workbook','C11','2026-01-05','kcal','900','partial_day','partial',?)", n, n);
