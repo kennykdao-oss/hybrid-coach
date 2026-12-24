@@ -40,7 +40,7 @@ export async function loadTargetVersions(db: D1Database): Promise<A.TargetVersio
   }
   return [...m.values()];
 }
-async function planOn(db: D1Database, date: string): Promise<A.PlanDay[]> {
+export async function planOn(db: D1Database, date: string): Promise<A.PlanDay[]> {
   return (await db.prepare(`SELECT weekday, day_type FROM training_plan WHERE effective_from = (SELECT MAX(effective_from) FROM training_plan WHERE effective_from <= ?)`)
     .bind(date).all<A.PlanDay>()).results;
 }
@@ -302,7 +302,7 @@ api.get("/export", async c => {
 });
 
 // ---------------- home (Today screen) ----------------
-const NON_TRAINING = new Set(["walking", "sauna", "massage-therapy", "percussive-massage", "meditation", "stretching", "ice-bath", "breathwork"]);
+export const NON_TRAINING = new Set(["walking", "sauna", "massage-therapy", "percussive-massage", "meditation", "stretching", "ice-bath", "breathwork"]);
 // Everything the Today screen shows, computed here so the browser and the AI never do arithmetic.
 api.get("/home", async c => {
   const db = c.env.DB, t = today(c.env);

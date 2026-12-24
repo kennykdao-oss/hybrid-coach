@@ -76,7 +76,7 @@ export async function dayTypeOverrides(db: D1Database, from: string, to: string)
 }
 
 // ---------------- WHOOP ----------------
-const family = (sport: string | null) => {
+export const family = (sport: string | null) => {
   const s = (sport ?? "").toLowerCase();
   if (/run|jog|track/.test(s)) return "run";
   if (/weight|lift|strength|powerlift|bodybuild/.test(s)) return "lift";
@@ -490,16 +490,17 @@ training.get("/checkin", async c => {
 });
 
 /** Sessions scheduled on `date` (visible only), for phone reminders. */
-export async function sessionsOn(db: D1Database, date: string) {
+export const sessionsOn = (db: D1Database, date: string) => sessionsBetween(db, date, date);
+export async function sessionsBetween(db: D1Database, from: string, to: string) {
   const rows = (await db.prepare(`SELECT s.*, COALESCE(w.conditioning, 'own') cond FROM training_session s JOIN training_block b ON b.id = s.block_id
-      LEFT JOIN training_week w ON w.block_id = s.block_id AND w.week = s.week WHERE b.status != 'cancelled' AND s.scheduled_date = ? ORDER BY s.slot`).bind(date).all<any>()).results;
+      LEFT JOIN training_week w ON w.block_id = s.block_id AND w.week = s.week WHERE b.status != 'cancelled' AND s.scheduled_date BETWEEN ? AND ? ORDER BY s.scheduled_date, s.slot`).bind(from, to).all<any>()).results;
   const blocks = new Map<string, Block | null>(), out = [];
   for (const s of rows) {
     if (s.f45_only && s.cond !== "f45") continue;
     if (!blocks.has(s.block_id)) blocks.set(s.block_id, await getBlock(db, s.block_id));
     const b = blocks.get(s.block_id); if (!b) continue;
     const sl = slotOf(b, s.slot), dl = isDeload(b, s.week), m = sl.main ? b.program.main[sl.main] : null;
-    out.push({ id: s.id as string, title: sl.title, kind: sl.kind, optional: !!sl.optional, status: s.status as string, deload: dl,
+    out.push({ id: s.id as string, date: s.scheduled_date as string, title: sl.title, kind: sl.kind, optional: !!sl.optional, status: s.status as string, deload: dl,
       main: m ? { name: m.name, reps: dl ? m.dl[1] : m.top[s.week - 1]!, rpe: dl ? b.program.deload.rpe : b.program.weeks[s.week - 1]!.rpe } : null,
       prim: sl.prim?.name ?? null, miles: sl.miles?.[s.week - 1] ?? null });
   }

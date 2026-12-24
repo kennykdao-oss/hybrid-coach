@@ -10,6 +10,7 @@ import { coachApi, proposalsApi } from "./proposals";
 import { photosApi } from "./photos";
 import { training } from "./training";
 import { notifyApi, runReminders, type NotifyEnv } from "./notify";
+import { weekApi } from "./week";
 import { sync as whoopSync, whoopApi, whoopCallback, type WhoopEnv } from "./whoop";
 
 export type Env = ApiEnv & AuthEnv & WhoopEnv & NotifyEnv;
@@ -69,6 +70,7 @@ app.route("/api/connector", connectorApi);
 app.route("/api/training", training);
 app.route("/api/notify", notifyApi);
 app.route("/api/photos", photosApi);
+app.route("/api/week", weekApi);
 app.route("/api", api);
 
 // Everything else: the dashboard's static files (they contain no personal data; all data comes from /api after login).
