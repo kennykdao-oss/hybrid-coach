@@ -203,15 +203,16 @@ expect(kcalLine("future", null, null, null)).toEqual({ value: null, caption: "kc
 
 - [ ] **Step 1:** Add contrast checks: measured text on glass is ≥ 4.5:1 over an all-white and an all-black test photo, in both themes. If one fails, raise the glass opacity, not the text weight.
 - [ ] **Step 2:** Remove the old token aliases that nothing uses. Set the manifest colours to `#FFFFFF`.
-- [ ] **Step 3:** Security review of the diff, confirming: photos need login, only JPEG/WebP are stored, no photo or personal data is in the repo (`git diff --stat main -- '*.jpg' '*.webp' '*.png'` shows nothing new), CSP unchanged, no new MCP tool.
+- [ ] **Step 3:** Security review of the diff, confirming: photos need login, only JPEG/WebP are stored, no photo or personal data is in the repo (`git diff --stat origin/main -- '*.jpg' '*.webp' '*.png'` shows nothing new), CSP unchanged, no new MCP tool.
 - [ ] **Step 4:** Record D-043 (this look replaces D-024) and D-044 (photos in D1 behind login, left out of the export and connector, because the repo and static files are public). Update the other docs and the changelog.
 - [ ] **Step 5:** Run all checks. Commit: `Docs: redesign decisions, photo storage and test plan`
 
 ### Task 9: Owner demo and release
 
 - [ ] **Step 1:** Send the owner screenshots of all six tabs in both themes, taken with synthetic data. Stop until the owner says to release.
-- [ ] **Step 2:** Back up the live database to session storage only: `npx wrangler d1 export hybrid --remote --output <scratch path>`. Note the current version: `npx wrangler deployments list`.
-- [ ] **Step 3:** `npx wrangler d1 migrations apply hybrid --remote` (adds one table), then `npx wrangler deploy`.
-- [ ] **Step 4:** Check: `/health` is 200, `/theme.js` is 200, `/api/photos` and `/api/week` are 401 without login.
-- [ ] **Step 5:** Owner checks on the iPhone: Face ID sign-in, adding photos, hold-to-drag, logging a set, light/dark, reopening from the Home Screen.
-- [ ] **Step 6:** If anything is wrong: `npx wrangler rollback <previous version id>`. The new table is unused by the old version, so no data needs undoing.
+- [ ] **Step 2:** Fetch `claude/peaceful-wright-wpj1oh` (the branch the live app was last built from). If it has moved past `a264190`, merge it and rerun all checks, so the release does not undo newer work.
+- [ ] **Step 3:** Back up the live database to session storage only: `npx wrangler d1 export hybrid --remote --output <scratch path>`. Note the current version: `npx wrangler deployments list`.
+- [ ] **Step 4:** `npx wrangler d1 migrations apply hybrid --remote` (adds one table), then `npx wrangler deploy`.
+- [ ] **Step 5:** Check: `/health` is 200, `/theme.js` is 200, `/api/photos` and `/api/week` are 401 without login.
+- [ ] **Step 6:** Owner checks on the iPhone: Face ID sign-in, adding photos, hold-to-drag, logging a set, light/dark, reopening from the Home Screen.
+- [ ] **Step 7:** If anything is wrong: `npx wrangler rollback <previous version id>`. The new table is unused by the old version, so no data needs undoing.
