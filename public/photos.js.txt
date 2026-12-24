@@ -1,0 +1,51 @@
+// The owner's pictures for Today and Coach (D-044): prepared on the phone, stored privately, shown only when signed in.
+const SLOTS = [["lift", "Lifting"], ["run", "Running"], ["other", "Other workout"], ["rest", "Rest day"], ["coach", "Coach page"]];
+const MAX = 900_000, WIDTH = 1170;
+
+/** The picture for a slot in this theme, or null. The dark version is optional. */
+export function photoUrl(photos, slot, theme) {
+  const of = v => photos.find(p => p.slot === slot && p.variant === v)?.url;
+  return (theme === "dark" && of("dark")) || of("any") || null;
+}
+
+/** Black and white, scaled to phone width, nothing else changed. Redrawing also drops location and camera data. */
+async function prepare(file) {
+  let bmp; try { bmp = await createImageBitmap(file); } catch { throw new Error("Couldn't open that picture. Try a JPEG or PNG."); }
+  const w = Math.min(WIDTH, bmp.width), h = Math.round(bmp.height * w / bmp.width);
+  const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+  const x = cv.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, w, h); x.drawImage(bmp, 0, 0, w, h); bmp.close?.();
+  const im = x.getImageData(0, 0, w, h), p = im.data;
+  for (let i = 0; i < p.length; i += 4) p[i] = p[i + 1] = p[i + 2] = 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2];
+  x.putImageData(im, 0, 0);
+  for (const q of [0.85, 0.78, 0.7, 0.6]) {
+    const blob = await new Promise(done => cv.toBlob(done, "image/jpeg", q));
+    if (blob && blob.size <= MAX) return blob;
+  }
+  throw new Error("That picture is too detailed to store. Try a smaller one.");
+}
+async function send(method, key, body) {
+  const r = await fetch(`/api/photos/${key}`, { method, credentials: "same-origin", headers: { "X-Hybrid": "1", ...(body ? { "Content-Type": "image/jpeg" } : {}) }, body });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Request failed (${r.status})`);
+}
+
+export async function photosCard(el, { toast }) {
+  const load = async () => {
+    const r = await fetch("/api/photos", { credentials: "same-origin" }); if (!r.ok) { el.innerHTML = `<p class="err">Couldn't load your pictures.</p>`; return; }
+    const { photos } = await r.json();
+    const row = (slot, variant, label) => {
+      const key = `${slot}/${variant}`, has = photos.find(p => p.slot === slot && p.variant === variant);
+      return `<div class="phr" data-photo="${key}">${has ? `<img src="${has.url}" alt="">` : `<span class="phe"></span>`}<span>${label}</span>
+        <label class="btn sm">${has ? "Replace" : "Add"}<input type="file" accept="image/*" aria-label="${has ? "Replace" : "Add"} picture: ${label}"></label>
+        ${has ? `<button class="btn sm ghost danger" data-photo-del="${key}" aria-label="Remove picture: ${label}">Remove</button>` : ""}</div>`;
+    };
+    el.innerHTML = `<p class="small muted" style="margin:0 0 6px;max-width:62ch">Today shows the picture that matches the day's workout. Your photo is turned black and white on this phone and is only visible when you're signed in.</p>
+      ${SLOTS.map(([s, l]) => row(s, "any", l) + (photos.some(p => p.slot === s) ? `<details ${photos.some(p => p.slot === s && p.variant === "dark") ? "open" : ""}><summary class="small">Different picture in dark</summary>${row(s, "dark", `${l}, dark`)}</details>` : "")).join("")}`;
+    el.querySelectorAll("input[type=file]").forEach(i => i.addEventListener("change", async () => {
+      const f = i.files[0]; if (!f) return; const lab = i.closest("label"); lab.classList.add("busy");
+      try { await send("PUT", i.closest("[data-photo]").dataset.photo, await prepare(f)); toast("Picture saved"); await load(); }
+      catch (e) { toast(e.message); i.value = ""; lab.classList.remove("busy"); }
+    }));
+    el.querySelectorAll("[data-photo-del]").forEach(b => b.addEventListener("click", async () => { b.disabled = true; try { await send("DELETE", b.dataset.photoDel); toast("Picture removed"); await load(); } catch (e) { toast(e.message); b.disabled = false; } }));
+  };
+  try { await load(); } catch (e) { el.innerHTML = `<p class="err">Couldn't load your pictures.</p>`; }
+}

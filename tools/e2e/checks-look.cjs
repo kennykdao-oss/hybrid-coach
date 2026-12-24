@@ -33,3 +33,17 @@ check("touch targets: open session, block, program and day sheet", async ({ page
 check("the last row of every page scrolls clear of the tab bar", async ({ page, go }) => {
   for (const p of PAGES) { await go(p); await page.evaluate(() => scrollTo(0, 1e6)); const g = await page.evaluate(() => { const v = [...document.querySelectorAll("#main *")].filter(e => e.checkVisibility() && !e.children.length && e.getBoundingClientRect().height); return document.querySelector("nav.tabs").getBoundingClientRect().top - Math.max(...v.map(e => e.getBoundingClientRect().bottom)); }); ok(g > 60, `${p}: ${g}px of room`); }
 });
+/** A real PNG drawn in the page: colourful noise, so it compresses badly. */
+const makePng = (page, w, h) => page.evaluate(([w, h]) => { const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"), d = x.createImageData(w, h); for (let i = 0; i < d.data.length; i += 4) { d.data[i] = Math.random() * 255; d.data[i + 1] = i % 255; d.data[i + 2] = 40; d.data[i + 3] = 255; } x.putImageData(d, 0, 0); return c.toDataURL("image/png").split(",")[1]; }, [w, h]).then(b => Buffer.from(b, "base64"));
+check("photos: added in Settings, black and white, small enough; failure keeps the old one", { allow: /413|Failed to load/ }, async ({ page, go, srv }) => {
+  await go("settings"); await page.setInputFiles('[data-photo="lift/any"] input', { name: "a.png", mimeType: "image/png", buffer: await makePng(page, 1800, 1500) });
+  await until(() => srv.q("SELECT COUNT(*) n FROM photo")[0].n === 1, "stored", 9000); const row = () => srv.q("SELECT slot, variant, mime, data_b64 d FROM photo")[0], first = row();
+  eq([first.slot, first.variant, first.mime], ["lift", "any", "image/jpeg"]); ok(first.d.length * 0.75 < 1_000_000, "under 1 MB");
+  const px = await page.evaluate(async d => { const i = new Image(); i.src = "data:image/jpeg;base64," + d; await i.decode(); const c = document.createElement("canvas"); c.width = i.width; c.height = i.height; const x = c.getContext("2d"); x.drawImage(i, 0, 0); const p = x.getImageData(0, 0, i.width, i.height).data; let max = 0; for (let k = 0; k < p.length; k += 404) max = Math.max(max, Math.abs(p[k] - p[k + 1]), Math.abs(p[k] - p[k + 2])); return [i.width, i.height, max]; }, first.d);
+  eq(px.slice(0, 2), [1170, 975], "whole picture, scaled"); ok(px[2] <= 3, "gray, spread " + px[2]);
+  await page.waitForSelector('[data-photo="lift/any"] img');
+  await page.route("**/api/photos/lift/any", r => r.request().method() === "PUT" ? r.fulfill({ status: 413, json: { error: "That picture is too large (1 MB at most)." } }) : r.continue());
+  await page.setInputFiles('[data-photo="lift/any"] input', { name: "b.png", mimeType: "image/png", buffer: await makePng(page, 60, 60) }); await until(async () => (await page.locator("#toast").innerText()).includes("too large"), "message"); eq(row().d, first.d); ok(await page.locator('[data-photo="lift/any"] img').count(), "still shown");
+  await page.unroute("**/api/photos/lift/any"); await page.setInputFiles('[data-photo="run/any"] input', { name: "x.txt", mimeType: "text/plain", buffer: Buffer.from("hello") }); await until(async () => (await page.locator("#toast").innerText()).includes("open that picture"), "not a picture");
+  eq(await small(page), [], "too small"); await page.click('[data-photo-del="lift/any"]'); await until(() => srv.q("SELECT COUNT(*) n FROM photo")[0].n === 0, "removed");
+});

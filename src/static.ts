@@ -4,6 +4,7 @@ import appCss from "../public/app.css";
 import appJs from "../public/app.js.txt";
 import oauthJs from "../public/oauth.js.txt";
 import themeJs from "../public/theme.js.txt";
+import photosJs from "../public/photos.js.txt";
 import swJs from "../public/sw.js.txt";
 import manifest from "../public/manifest.webmanifest";
 import iconSvg from "../public/icon.svg";
@@ -13,6 +14,7 @@ const FILES: Record<string, { body: string | ArrayBuffer; type: string }> = {
   "/app.css": { body: appCss, type: "text/css; charset=utf-8" },
   "/app.js": { body: appJs, type: "text/javascript; charset=utf-8" },
   "/theme.js": { body: themeJs, type: "text/javascript; charset=utf-8" },
+  "/photos.js": { body: photosJs, type: "text/javascript; charset=utf-8" },
   "/sw.js": { body: swJs, type: "text/javascript; charset=utf-8" },
   "/oauth.js": { body: oauthJs, type: "text/javascript; charset=utf-8" },
   "/manifest.webmanifest": { body: manifest, type: "application/manifest+json" },

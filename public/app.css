@@ -291,3 +291,12 @@ body.locked{overflow:hidden}
 .tss .tex{border-top:0;padding:12px 0 8px}
 .tssh{display:grid;font-size:14px;color:var(--muted)}.tssh b{color:var(--fg)}
 .tsst{color:var(--muted);font-weight:500;margin-right:8px}
+
+/* pictures in Settings */
+.phr{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.phr>span:nth-child(2){flex:1;min-width:0}
+.phr img,.phe{width:48px;height:56px;border-radius:14px;object-fit:cover;background:var(--sel);flex:none}
+.phr label{position:relative;overflow:hidden;cursor:pointer}
+.phr input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0}
+.phr label:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.busy{opacity:.45;pointer-events:none}

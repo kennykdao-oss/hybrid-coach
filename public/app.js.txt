@@ -1,6 +1,8 @@
 // HYBRID dashboard v1. Plain ES module, no framework. All numbers come from /api (computed server-side).
 // Every server string is escaped before it touches the DOM.
 
+import { photosCard, photoUrl } from "/photos.js";
+
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const f1 = n => (n == null ? "—" : (Math.round(n * 10) / 10).toFixed(1));
@@ -309,6 +311,7 @@ async function settings(m) {
   m.innerHTML = `<div class="head"><div><h1>Settings</h1><div class="eyebrow">Account and data</div></div></div>
   <div class="grid">
     <section class="sec c12"><div class="sh"><h2>Appearance</h2></div><div class="seg wide" role="group" aria-label="Appearance">${[["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<button data-theme-set="${k}" aria-pressed="${hybridTheme.get() === k}">${l}</button>`).join("")}</div></section>
+    <section class="sec c12"><div class="sh"><h2>Pictures</h2></div><div id="ph-pics"><p class="muted small">Loading…</p></div></section>
     <section class="sec c12" id="phase"><div class="sh"><h2>Phase &amp; targets</h2><span id="ph-pill"></span></div><div id="ph-body"><p class="muted small">Loading…</p></div></section>
     <section class="sec c6"><div class="sh"><h2>Goal weight</h2></div><div class="row"><input class="inp" id="goal" type="number" inputmode="decimal" step="0.5" min="90" max="400" value="${esc(goal.goal_weight_lb ?? "")}" style="max-width:140px" aria-label="Goal weight in pounds"><span class="muted">lb</span><button class="btn" id="goal-save">Save</button></div></section>
     <section class="sec c6"><div class="sh"><h2>Devices (passkeys)</h2><button class="btn sm" id="add-dev">Add a device</button></div>
@@ -323,7 +326,7 @@ async function settings(m) {
     <section class="sec c6"><div class="sh"><h2>Session</h2></div><div class="row"><button class="btn" id="logout">Sign out</button><button class="btn ghost danger" id="logout-all">Sign out on all devices</button></div></section>
   </div>`;
   m.querySelectorAll("[data-theme-set]").forEach(b => b.addEventListener("click", () => { hybridTheme.set(b.dataset.themeSet); m.querySelectorAll("[data-theme-set]").forEach(x => x.setAttribute("aria-pressed", x === b)); }));
-  phaseCard(); notifCard(); whoopCard(); iphoneCard(); connectorCard();
+  photosCard($("#ph-pics"), { toast }); phaseCard(); notifCard(); whoopCard(); iphoneCard(); connectorCard();
   $("#goal-save").addEventListener("click", async () => { try { await call("/api/goal", { method: "PUT", body: { goal_weight_lb: +$("#goal").value } }); toast("Goal saved"); } catch (e) { toast(e.message); } });
   $("#add-dev").addEventListener("click", async () => {
     try { const r = await call("/api/auth/setup-code", { method: "POST", body: { label: "Added from Settings" } });
