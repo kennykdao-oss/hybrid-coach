@@ -104,7 +104,7 @@ check("sign-in, approval and cancelled approval with Face ID", { signedOut: true
   await go("settings"); await page.click("#logout"); await page.waitForSelector("#go"); await page.click("#go"); await page.waitForSelector("nav.tabs");
 });
 check("review: keep one, mark the rest", async ({ page, go, srv }) => {
-  await go("review"); await page.locator('[data-a="keep"][data-id="i1"]').click(); await until(() => srv.q("SELECT status s FROM import_issue WHERE id='i1'")[0].s === "kept", "kept"); eq(await page.locator('[data-a="exclude"]').count(), 1);
+  await go("review"); await page.locator('[data-a="keep"][data-id="i1"]').click(); await until(() => srv.q("SELECT status s FROM import_issue WHERE id='i1'")[0].s === "kept", "kept"); await until(async () => (await page.locator('[data-a="exclude"]').count()) === 1, "row gone");
   await page.click("#dismiss-all"); await until(() => srv.q("SELECT COUNT(*) n FROM import_issue WHERE status='open'")[0].n === 0, "all");
 });
 check("settings: every section is there and saves", async ({ page, go, srv }) => {
