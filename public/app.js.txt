@@ -190,12 +190,18 @@ function shell() {
 async function route() {
   state.route = (location.hash.slice(1) || "today").split("?")[0];
   if (!ROUTES.some(r => r[0] === state.route)) state.route = "today";
-  shell();
+  shell(); state.loadedOn = localToday(); if (state.route !== "train") flushOutbox();
   const m = $("#main");
   try { await ({ today, train: trainPage, history: historyPage, coach: coachPage, review, settings }[state.route])(m); }
   catch (e) { m.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 window.addEventListener("hashchange", () => { if (location.pathname !== "/setup") route(); });
+// The home-screen app is resumed, not reloaded: send waiting sets, and start fresh on a new day unless something is open.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || !state.loadedOn || !$("#main")) return;
+  flushOutbox();
+  if (state.loadedOn !== localToday() && !$("#tsheet") && !$(".scrim")) { state.day = null; route(); }
+});
 window.addEventListener("hybrid-theme", () => state.redraw?.());
 let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => state.redraw?.(), 150); });
 
@@ -224,14 +230,15 @@ function buildNote(h) {
   return s.join(" ");
 }
 async function today(m) {
-  const [h, week, pics] = await Promise.all([call("/api/home"), call("/api/week"), call("/api/photos").catch(() => ({ photos: [] }))]);
+  const [h, week, pics] = await Promise.all([call("/api/home"), call("/api/week").catch(() => null), call("/api/photos").catch(() => ({ photos: [] }))]);
   if (state.route !== "today") return;
   state.home = h; shell(); m = $("#main");
   const W = h.weight, tw = h.this_week, enough = tw.coverage.counted >= 3, need = "needs 3+ fully logged days";
   const cta = h.open_issues
     ? `<a class="cta" href="#review"><span>Review ${h.open_issues} imported item${h.open_issues > 1 ? "s" : ""}<small>Typos, partial days and conflicts from your history</small></span>${ico("arrow")}</a>`
     : `<button class="cta" id="cta-w"><span>Log today's weight<small>Fasted, after the bathroom, before food</small></span>${ico("arrow")}</button>`;
-  m.innerHTML = `${heroHtml()}
+  if (!week) $("#fab").hidden = false;
+  m.innerHTML = `${week ? heroHtml() : `<div class="head"><div><h1>Today</h1><div class="eyebrow">Couldn't load this week. Reopen Today to try again.</div></div></div>`}
   <div class="grid">
     <section class="c8"><div class="sh"><h2>${esc(fmtLong(h.today))}, ${esc(h.phase ? (h.phase.label || h.phase.kind) : "no phase set")}</h2>${h.goal_lb ? `<span class="pill">Goal ${f1(h.goal_lb)} lb</span>` : ""}</div>
       <p class="note">${buildNote(h)}</p>${cta}${pics.photos.length ? "" : `<p class="small muted" style="margin:16px 0 0"><a href="#settings">Add your pictures in Settings</a> to see them here.</p>`}</section>
@@ -251,8 +258,8 @@ async function today(m) {
     <section class="sec c4"><div class="sh"><h2>Logbook</h2><a class="btn sm ghost" href="#history">All days</a></div>${h.logbook.map((d, i) => logRow(d, i === 0)).join("")}</section>
   </div>`;
   $("#cta-w")?.addEventListener("click", weightSheet);
-  const redrawHero = hero({ week, photos: pics.photos, keep: state.day, onDay: d => (state.day = d), openDay: daySheet, logWeight: weightSheet, openWorkout });
-  state.redraw = () => { const el = $("#wchart"); if (!el) return; redrawHero(); const pts = W.spark.map((v, i) => [i, v]);
+  const redrawHero = week && hero({ week, photos: pics.photos, keep: state.day, onDay: d => (state.day = d), openDay: daySheet, logWeight: weightSheet, openWorkout });
+  state.redraw = () => { const el = $("#wchart"); if (!el) return; redrawHero?.(); const pts = W.spark.map((v, i) => [i, v]);
     lineChart(el, { h: 190, x0: 0, x1: pts.length - 1, aria: "Weight trend, last 4 weeks", series: [{ pts, color: css("--accent") }],
       xt: [[0, fmtShort(addDays(h.today, -27))], [pts.length - 1, "Today"]] }); };
   state.redraw();
@@ -322,6 +329,7 @@ async function review(m) {
 // ---------------- Settings ----------------
 async function settings(m) {
   const [{ passkeys }, goal] = await Promise.all([call("/api/auth/passkeys"), call("/api/goal")]);
+  if (state.route !== "settings") return;
   m.innerHTML = `<div class="head"><div><h1>Settings</h1><div class="eyebrow">Account and data</div></div></div>
   <div class="grid">
     <section class="sec c12"><div class="sh"><h2>Appearance</h2></div><div class="seg wide" role="group" aria-label="Appearance">${[["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<button data-theme-set="${k}" aria-pressed="${hybridTheme.get() === k}">${l}</button>`).join("")}</div></section>
@@ -336,7 +344,7 @@ async function settings(m) {
     <section class="sec c12" id="claude"><div class="sh"><h2>Claude connector</h2><span id="cc-pill"></span></div><div id="cc-body"><p class="muted small">Loading…</p></div></section>
     <section class="sec c12" id="iphone"><div class="sh"><h2>iPhone Shortcut (Apple Health)</h2><span id="ip-pill"></span></div><div id="ip-body"><p class="muted small">Loading…</p></div></section>
     <section class="sec c12" id="whoop"><div class="sh"><h2>WHOOP</h2><span id="wh-pill"></span></div><div id="wh-body"><p class="muted small">Loading…</p></div></section>
-    <section class="sec c6"><div class="sh"><h2>Your data</h2></div><p class="small muted" style="margin-top:0">Download everything HYBRID stores about you as one JSON file.</p><button class="btn" id="export">Export everything</button></section>
+    <section class="sec c6"><div class="sh"><h2>Your data</h2></div><p class="small muted" style="margin-top:0">Download everything HYBRID stores about you, except your pictures, as one JSON file.</p><button class="btn" id="export">Export everything</button></section>
     <section class="sec c6"><div class="sh"><h2>Session</h2></div><div class="row"><button class="btn" id="logout">Sign out</button><button class="btn ghost danger" id="logout-all">Sign out on all devices</button></div></section>
   </div>`;
   m.querySelectorAll("[data-theme-set]").forEach(b => b.addEventListener("click", () => { hybridTheme.set(b.dataset.themeSet); m.querySelectorAll("[data-theme-set]").forEach(x => x.setAttribute("aria-pressed", x === b)); }));
@@ -431,6 +439,7 @@ function proposalTable(p) {
 }
 async function coachPage(m) {
   const [{ proposals }, coach, conn, pics] = await Promise.all([call("/api/proposals"), call("/api/coach"), call("/api/connector"), call("/api/photos").catch(() => ({ photos: [] }))]);
+  if (state.route !== "coach") return;
   const pending = proposals.filter(p => p.status === "pending"), decided = proposals.filter(p => p.status !== "pending");
   const PILL = { approved: ["good", "Approved"], rejected: ["", "Rejected"], superseded: ["", "Replaced"] };
   m.innerHTML = `<div class="head"><div><h1>Coach</h1><div class="eyebrow">Targets, priorities and notes</div></div></div>
@@ -651,14 +660,19 @@ const setOutbox = q => { try { localStorage.setItem(OUTBOX, JSON.stringify(q)); 
 async function putSet(sid, body) {
   const q = outbox(); q.push({ sid, body }); setOutbox(q); await flushOutbox();
 }
-async function flushOutbox() {
+/** Sends waiting sets in order. Only one run at a time, so nothing is sent twice or dropped. */
+let flushing = null;
+const flushOutbox = () => (flushing ??= sendOutbox());
+async function sendOutbox() {
+  await null; // let `flushing` be set first; it is cleared in the same step that finds the queue empty
   let q = outbox();
   while (q.length) {
     const { sid, body } = q[0];
     try { await call(`/api/training/sessions/${encodeURIComponent(sid)}/sets`, { method: "PUT", body }); }
-    catch (e) { if (e instanceof TypeError) { toast("No signal. Saved on this phone, will sync."); return false; } toast(e.message); }
+    catch (e) { if (e instanceof TypeError) { toast("No signal. Saved on this phone, will sync."); flushing = null; return false; } toast(e.message); }
     q = outbox(); q.shift(); setOutbox(q);
   }
+  flushing = null;
   return true;
 }
 window.addEventListener("online", () => flushOutbox());
@@ -865,6 +879,7 @@ document.addEventListener("contextmenu", e => { if (e.target.closest?.(".tcard")
 
 // ---------- session sheet (lifts) ----------
 async function sessionSheet(id, keepScroll) {
+  await flushOutbox();
   let d; try { d = await call(`/api/training/sessions/${encodeURIComponent(id)}`); } catch (e) { toast(e.message); return; }
   tr.sess = d; const u = d.unit, y = keepScroll ? $("#tsheet")?.scrollTop : 0;
   const short = d.flags.short_version, low = d.flags.low_recovery;

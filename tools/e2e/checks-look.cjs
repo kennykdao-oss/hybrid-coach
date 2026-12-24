@@ -115,3 +115,24 @@ check("contrast: every page, top to bottom", { themes: both }, async ({ page, go
   const bad = []; for (const r of ["train", "history", "coach", "review", "settings", "today"]) { await go(r); const h = await page.evaluate(() => document.body.scrollHeight); for (let y = 0; y < Math.min(h, 4200); y += 600) { await page.evaluate(y => scrollTo(0, y), y); for (const b of await lowContrast(page)) bad.push(`${r} ${b}`); } }
   await go("train"); await page.locator(".tcard", { hasText: "Deadlift" }).click(); await page.waitForSelector("#tsheet"); bad.push(...await lowContrast(page)); eq([...new Set(bad)], []);
 });
+const puts = srv => srv.hits.filter(h => h.path.endsWith("/sets")).length, stored = srv => srv.q("SELECT COUNT(*) n FROM training_set WHERE reps = 6")[0].n;
+check("today: sets logged with no signal are sent when back on Today, once each", { allow: /ERR_FAILED|Failed to load/ }, async ({ page, go, srv }) => {
+  await go("today"); await page.click("#t-open"); await page.waitForSelector("#tsheet"); await page.route("**/sets", r => r.abort());
+  for (const i of [0, 1]) { const w = `#tsheet [data-kind="backoff"][data-i="${i}"][data-f="r"]`; await page.fill(w, "6"); await page.press(w, "Tab"); await until(() => page.evaluate(n => Object.keys(localStorage).some(k => { try { return JSON.parse(localStorage[k]).length === n; } catch { return false; } }), i + 1), "queued"); }
+  await until(async () => (await T(page, "#toast")).includes("No signal"), "message"); srv.hits.length = 0; await page.unroute("**/sets"); await page.locator("#tsheet [data-tclose]").first().click(); await until(() => stored(srv) === 2, "both saved"); await page.waitForTimeout(150); eq(puts(srv), 2, "sent once each");
+});
+check("today: reopening a workout sends waiting sets first", { allow: /ERR_FAILED|Failed to load/ }, async ({ page, go, srv }) => {
+  await go("today"); await page.click("#t-open"); await page.waitForSelector("#tsheet"); await page.route("**/sets", r => r.abort()); const w = '#tsheet [data-kind="backoff"][data-i="1"][data-f="r"]'; await page.fill(w, "6"); await page.press(w, "Tab"); await until(async () => (await T(page, "#toast")).includes("No signal"), "message");
+  await page.locator("#tsheet [data-tclose]").first().click(); await page.waitForSelector("#t-open"); await page.unroute("**/sets"); await page.click("#t-open"); await page.waitForSelector("#tsheet"); eq(await page.inputValue(w), "6");
+});
+check("today: still usable when the week can't be loaded", { allow: /500|Failed to load/ }, async ({ page, go }) => { await page.route("**/api/week", r => r.fulfill({ status: 500, json: { error: "x" } })); await go("today"); ok((await T(page, "#main")).includes("Logbook"), "rest of the page"); await page.click("#fab"); await page.waitForSelector("#wv"); });
+check("reopening the app on a new day refreshes Today", async ({ page, go, srv }) => {
+  await go("today"); await pick(page, "2026-12-22"); srv.hits.length = 0; const back = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await back(); await page.waitForTimeout(150); eq(srv.hits.length, 0, "same day: left alone");
+  await page.clock.setFixedTime(new Date("2026-12-25T14:00:00Z")); await back(); await until(() => srv.hits.some(h => h.path === "/api/week"), "reloaded"); await until(async () => (await page.getAttribute('[data-tday="2026-12-24"]', "aria-pressed")) === "true", "opens on today, not the day picked yesterday");
+});
+check("leaving a page before it loads breaks nothing", async ({ page, go, idle }) => {
+  await go("today"); for (const p of ["coach", "passkeys"]) await page.route(`**/api/${p === "coach" ? "coach" : "auth/passkeys"}`, async r => { await new Promise(d => setTimeout(d, 400)); await r.continue(); });
+  for (const p of ["coach", "settings"]) { await page.evaluate(p => { location.hash = p; }, p); await page.waitForTimeout(60); } await page.evaluate(() => { location.hash = "today"; }); await page.waitForSelector("#t-theme"); await page.waitForTimeout(500); await idle();
+  await page.click("#t-theme"); eq(await page.getAttribute("#t-theme", "aria-label"), "Switch to light");
+});
+check("settings: export says pictures are left out", async ({ page, go }) => { await go("settings"); ok(/except your pictures/.test(await T(page, "#main")), "wording"); });
