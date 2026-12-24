@@ -1,0 +1,15 @@
+// Applies the saved appearance before the first paint, so dark never flashes white. Classic script, loaded in <head> before the stylesheet.
+(() => {
+  const KEY = "hybrid-theme", root = document.documentElement, phone = matchMedia("(prefers-color-scheme: dark)");
+  let mode = "system";
+  try { const v = localStorage.getItem(KEY); if (v === "light" || v === "dark") mode = v; } catch {}
+  const resolved = () => (mode === "system" ? (phone.matches ? "dark" : "light") : mode);
+  const apply = () => {
+    root.dataset.theme = resolved();
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", resolved() === "dark" ? "#000000" : "#FFFFFF");
+    dispatchEvent(new Event("hybrid-theme"));
+  };
+  phone.addEventListener("change", apply);
+  window.hybridTheme = { get: () => mode, resolved, set(m) { mode = m; try { m === "system" ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, m); } catch {} apply(); } };
+  apply();
+})();

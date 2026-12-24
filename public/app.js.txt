@@ -193,6 +193,7 @@ async function route() {
   catch (e) { m.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 window.addEventListener("hashchange", () => { if (location.pathname !== "/setup") route(); });
+window.addEventListener("hybrid-theme", () => state.redraw?.());
 let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => state.redraw?.(), 150); });
 
 // ---------------- Today ----------------
@@ -307,6 +308,7 @@ async function settings(m) {
   const [{ passkeys }, goal] = await Promise.all([call("/api/auth/passkeys"), call("/api/goal")]);
   m.innerHTML = `<div class="head"><div><div class="eyebrow">ACCOUNT & DATA</div><h1>Settings</h1></div></div>
   <div class="grid">
+    <section class="sec c12"><div class="sh"><h2>Appearance</h2></div><div class="seg wide" role="group" aria-label="Appearance">${[["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<button data-theme-set="${k}" aria-pressed="${hybridTheme.get() === k}">${l}</button>`).join("")}</div></section>
     <section class="sec c12" id="phase"><div class="sh"><h2>Phase &amp; targets</h2><span id="ph-pill"></span></div><div id="ph-body"><p class="muted small">Loading…</p></div></section>
     <section class="sec c6"><div class="sh"><h2>Goal weight</h2></div><div class="row"><input class="inp" id="goal" type="number" inputmode="decimal" step="0.5" min="90" max="400" value="${esc(goal.goal_weight_lb ?? "")}" style="max-width:140px" aria-label="Goal weight in pounds"><span class="muted">lb</span><button class="btn" id="goal-save">Save</button></div></section>
     <section class="sec c6"><div class="sh"><h2>Devices (passkeys)</h2><button class="btn sm" id="add-dev">Add a device</button></div>
@@ -320,6 +322,7 @@ async function settings(m) {
     <section class="sec c6"><div class="sh"><h2>Your data</h2></div><p class="small muted" style="margin-top:0">Download everything HYBRID stores about you as one JSON file.</p><button class="btn" id="export">Export everything</button></section>
     <section class="sec c6"><div class="sh"><h2>Session</h2></div><div class="row"><button class="btn" id="logout">Sign out</button><button class="btn ghost danger" id="logout-all">Sign out on all devices</button></div></section>
   </div>`;
+  m.querySelectorAll("[data-theme-set]").forEach(b => b.addEventListener("click", () => { hybridTheme.set(b.dataset.themeSet); m.querySelectorAll("[data-theme-set]").forEach(x => x.setAttribute("aria-pressed", x === b)); }));
   phaseCard(); notifCard(); whoopCard(); iphoneCard(); connectorCard();
   $("#goal-save").addEventListener("click", async () => { try { await call("/api/goal", { method: "PUT", body: { goal_weight_lb: +$("#goal").value } }); toast("Goal saved"); } catch (e) { toast(e.message); } });
   $("#add-dev").addEventListener("click", async () => {
